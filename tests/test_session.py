@@ -1,0 +1,151 @@
+"""Editing a table's design: picking, dragging, adding, removing, undoing and saving."""
+
+import shutil
+from pathlib import Path
+
+from PIL import Image
+from vukery.table.design import Disc, Polygon, read
+from vukery.testing import expect
+
+from vukery_pg.session import KINDS, Session
+
+COMETS = Path(__file__).parents[2] / "vukery" / "tests" / "table" / "comets_design.yaml"
+
+
+def _comets(tmp_path):
+    table = tmp_path / "assets" / "table"
+    table.mkdir(parents=True)
+    shutil.copy(COMETS, table / "design.yaml")
+    return Session(tmp_path)
+
+
+def describe_picking_a_part():
+    def it_picks_the_part_a_press_is_over(tmp_path):
+        session = _comets(tmp_path)
+        expect(session.press((0.33, 0.69))).to_equal("s_pop_left")
+        expect(session.picked).to_equal("s_pop_left")
+
+    def it_picks_nothing_far_from_every_part(tmp_path):
+        session = _comets(tmp_path)
+        session.press((0.33, 0.69))
+        expect(session.press((0.6, 0.3))).to_be(None)
+        expect(session.picked).to_be(None)
+
+    def it_picks_on_the_level_its_asked_about(tmp_path):
+        session = _comets(tmp_path)
+        expect(session.press((0.45, 0.9), level="observatory")).to_equal("observatory")
+
+
+def describe_dragging():
+    def it_moves_a_part_as_far_as_the_mouse_goes(tmp_path):
+        session = _comets(tmp_path)
+        session.press((0.33, 0.69))
+        session.drag((0.35, 0.6))
+        expect(session.part("s_pop_left").shape).to_equal(Disc((0.35, 0.6), 0.04))
+
+    def it_moves_one_point_of_the_picked_wall(tmp_path):
+        session = _comets(tmp_path)
+        session.press((0.27, 0.79))                          # over a top lane's post
+        before = session.part("top_lane_post_1").shape.points
+        session.release()
+        session.press(before[0])                             # its first corner
+        session.drag((before[0][0] - 0.01, before[0][1]))
+        after = session.part("top_lane_post_1").shape.points
+        expect(after[0]).to_equal((round(before[0][0] - 0.01, 10), before[0][1]))
+        expect(after[1:]).to_equal(before[1:])
+
+    def it_keeps_a_part_on_the_table(tmp_path):
+        session = _comets(tmp_path)
+        session.press((0.33, 0.69))
+        session.drag((-5.0, 0.69))
+        expect(session.part("s_pop_left").shape.at[0]).to_equal(0.0)
+
+    def it_undoes_a_whole_drag_at_once(tmp_path):
+        session = _comets(tmp_path)
+        before = session.design
+        session.press((0.33, 0.69))
+        for x in (0.34, 0.35, 0.36):
+            session.drag((x, 0.69))
+        session.release()
+        session.undo()
+        expect(session.design).to_be(before)
+
+
+def describe_adding_and_removing():
+    def it_adds_a_part_of_every_kind_picked_and_named_for_its_kind(tmp_path):
+        session = Session(tmp_path)
+        names = [session.add(kind, (0.5, 0.5)) for kind in KINDS]
+        expect(names[2]).to_equal("pops_1")
+        expect(session.picked).to_equal("ramps_1")
+        expect(len(session.design.parts)).to_equal(len(KINDS))
+
+    def it_names_a_second_part_of_a_kind_apart_from_the_first(tmp_path):
+        session = Session(tmp_path)
+        session.add("pops", (0.3, 0.5))
+        expect(session.add("pops", (0.6, 0.5))).to_equal("pops_2")
+
+    def it_puts_a_new_ramp_on_its_own_level(tmp_path):
+        session = Session(tmp_path)
+        session.add("ramps", (0.5, 0.5))
+        expect(session.design.levels).to_equal(("playfield", "ramps_1"))
+
+    def it_keeps_a_new_part_on_the_table(tmp_path):
+        session = Session(tmp_path)
+        session.add("walls", (0.0, 0.0))
+        expect(min(min(point) for point in session.part("walls_1").shape.points)).to_equal(0.0)
+
+    def it_removes_the_picked_part(tmp_path):
+        session = _comets(tmp_path)
+        session.press((0.33, 0.69))
+        session.remove()
+        expect([p.name for p in session.design.parts]).not_to_contain("s_pop_left")
+        session.undo()
+        expect(session.part("s_pop_left").kind).to_equal("pops")
+
+    def it_redoes_what_it_undid_until_theres_a_new_edit(tmp_path):
+        session = Session(tmp_path)
+        session.add("pops", (0.3, 0.5))
+        session.undo()
+        session.redo()
+        expect(len(session.design.parts)).to_equal(1)
+        session.undo()
+        session.add("walls", (0.3, 0.5))
+        session.redo()
+        expect([p.kind for p in session.design.parts]).to_equal(["walls"])
+
+
+def describe_saving():
+    def it_writes_the_design_and_draws_each_levels_map(tmp_path):
+        session = _comets(tmp_path)
+        session.press((0.33, 0.69))
+        session.drag((0.3, 0.69))
+        written = session.save()
+        table = tmp_path / "assets" / "table"
+        expect([path.name for path in written]).to_equal(
+            ["design.yaml", "playfield.png", "observatory.png"],
+        )
+        expect(read(table / "design.yaml")).to_equal(session.design)
+        with Image.open(table / "playfield.png") as drawn:
+            expect(drawn.getpixel((round(0.3 * 400), round(0.31 * 800)))).to_equal((0, 0, 255))
+
+    def it_says_its_changed_until_its_saved(tmp_path):
+        session = Session(tmp_path)
+        expect(session.is_changed).to_be(False)
+        session.add("walls", (0.5, 0.5))
+        expect(session.is_changed).to_be(True)
+        session.save()
+        expect(session.is_changed).to_be(False)
+
+    def it_starts_a_game_with_no_design_with_the_outer_wall(tmp_path):
+        session = Session(tmp_path)
+        expect(session.design.outline is not None).to_be(True)
+        expect(isinstance(session.design.parts, tuple)).to_be(True)
+
+
+def describe_a_new_wall():
+    def it_is_a_post_round_where_its_put(tmp_path):
+        session = Session(tmp_path)
+        session.add("walls", (0.5, 0.5))
+        shape = session.part("walls_1").shape
+        expect(isinstance(shape, Polygon)).to_be(True)
+        expect(session.press((0.5, 0.5))).to_equal("walls_1")

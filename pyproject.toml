@@ -1,0 +1,62 @@
+[project]
+name = "vukery-pg"
+version = "0.0.1"
+description = "vukery's playground: design a pinball table in 3D, for balls in vuk me."
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.15"
+classifiers = [
+    "Operating System :: POSIX :: Linux",
+    "Operating System :: MacOS",
+]
+dependencies = [
+    # the design's format, and the maps vuk out draws from it; pyglet comes with it. From vukery's
+    # main, as games take it, so a game can add vukery-pg beside its own vukery
+    "vukery @ git+https://github.com/vukery/vukery@main",
+]
+
+[project.urls]
+Homepage = "https://vukery.com/tools/table/#editing-the-design-in-3d-vuk-playground"
+Repository = "https://github.com/vukery/vukery-pg"
+
+# vuk playground finds the editor here
+[project.entry-points."vukery.playground"]
+editor = "vukery_pg:main"
+
+[dependency-groups]
+dev = [
+    "pytest",
+    "pytest-describe",
+    "pytest-cov",
+    "ruff",
+    "pyright",
+]
+
+[tool.uv]
+python-preference = "managed"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.metadata]
+allow-direct-references = true   # vukery, from its git main
+
+[tool.hatch.build.targets.wheel]
+packages = ["vukery_pg"]
+
+[tool.ruff]
+line-length = 100   # vukery's readable layout: checked, by E501 below
+target-version = "py315"
+
+[tool.ruff.lint]
+extend-select = ["E501"]
+
+[tool.pyright]
+include = ["vukery_pg"]
+typeCheckingMode = "strict"
+pythonVersion = "3.15"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
