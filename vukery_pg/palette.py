@@ -1,12 +1,15 @@
 """The palette: a strip of square buttons down the window's left side, each with its icon
-(:mod:`vukery_pg.icons`): the tools at the top, then the parts. A tool (M, R, S or O) says
-what dragging does: move a part, rotate it, scale it, or smooth its corners. A part (1 to 9) is
-added: a wall or a ramp is drawn, a point at a time, and the others follow the mouse until a
-click places them. Over a button, its name and key show beside it. Plain Python: where the
-buttons go, and which one a pixel is over."""
+(:mod:`vukery_pg.icons`): the tools at the top, then the parts, then the info button. A tool
+(M, R, S, O or E) says what a click or a drag does: move a part, rotate it, scale it, smooth its
+corners, or erase a stretch of a drawn wall. A part (1 to 9) is added: a wall or a ramp is
+drawn, a point at a time, and the others follow the mouse until a click places them. Over a
+button, its name and key show beside it. Down the right side, the views to choose from
+(:data:`vukery_pg.camera.VIEWS`). Plain Python: where the buttons go, and which one a pixel is
+over."""
 
 from dataclasses import dataclass
 
+from vukery_pg.camera import VIEWS
 from vukery_pg.handling import MODES
 from vukery_pg.session import KINDS
 
@@ -15,6 +18,7 @@ NAMES = {
     "rotate": "Rotate",
     "scale": "Scale",
     "smooth": "Smooth corners",
+    "erase": "Erase a stretch of wall",
     "walls": "Wall",
     "slingshots": "Slingshot",
     "pops": "Pop bumper",
@@ -24,13 +28,21 @@ NAMES = {
     "spinners": "Spinner",
     "gates": "Gate",
     "ramps": "Ramp",
+    "info": "Keys, camera and saving",
 }
-KEYS = {"move": "M", "rotate": "R", "scale": "S", "smooth": "O"} | {
+KEYS = {"move": "M", "rotate": "R", "scale": "S", "smooth": "O", "erase": "E", "info": "I"} | {
     kind: str(key) for key, kind in enumerate(KINDS, start=1)
+}
+LEFT_KINDS = (*MODES, *KINDS, "info")
+VIEW_NAMES = {
+    "front": "Front", "player": "Player", "top": "Top", "left": "Left", "right": "Right",
+    "back": "Back",
 }
 SIZE, GAP = 40, 4             # pixels: a button's side, and between buttons
 MARGIN, TOP, SPLIT = 8, 10, 16  # pixels: round the strip, above it, between tools and parts
 WIDE = SIZE + 2 * MARGIN      # the strip's width: the help starts beyond it
+VIEW_SIZE = (60, 30)          # pixels: a view's button, wide and high
+VIEW_WIDE = VIEW_SIZE[0] + 2 * MARGIN   # the views' strip's width
 
 
 @dataclass(frozen=True)
@@ -40,6 +52,7 @@ class Button:
     kind: str
     x: float
     y: float
+    size: tuple[float, float] = (SIZE, SIZE)
 
     @property
     def tip(self) -> str:
@@ -48,16 +61,35 @@ class Button:
 
     def is_under(self, x: float, y: float) -> bool:
         """Is the pixel at ``x``, ``y`` over the button?"""
-        return self.x <= x <= self.x + SIZE and self.y <= y <= self.y + SIZE
+        wide, high = self.size
+        return self.x <= x <= self.x + wide and self.y <= y <= self.y + high
 
 
 def buttons(height: float) -> list[Button]:
-    """The buttons, top down, in a window ``height`` pixels high: the tools, then the parts."""
-    kinds = (*MODES, *KINDS)
+    """The buttons, top down, in a window ``height`` pixels high: the tools, the parts, and
+    the info button; smaller, in a window too short for them all."""
+    room = height - TOP - MARGIN - 2 * SPLIT
+    side = max(16.0, min(SIZE, room / len(LEFT_KINDS) - GAP))
+    top = height - TOP - side
     return [
-        Button(kind, MARGIN, height - TOP - SIZE - index * (SIZE + GAP) - _split(index))
-        for index, kind in enumerate(kinds)
+        Button(kind, MARGIN, top - index * (side + GAP) - _split(index), (side, side))
+        for index, kind in enumerate(LEFT_KINDS)
     ]
+
+
+def view_buttons(width: float, height: float) -> list[Button]:
+    """The views' buttons, top down the right side of a window ``width`` by ``height``."""
+    high, x = VIEW_SIZE[1], width - VIEW_WIDE + MARGIN
+    return [
+        Button(name, x, height - TOP - high - index * (high + GAP), VIEW_SIZE)
+        for index, name in enumerate(VIEWS)
+    ]
+
+
+def viewed(x: float, y: float, size: tuple[float, float]) -> str | None:
+    """The view whose button the pixel at ``x``, ``y`` is over, in a window ``size``, if any."""
+    hit = (button for button in view_buttons(*size) if button.is_under(x, y))
+    return next((button.kind for button in hit), None)
 
 
 def under(x: float, y: float, height: float) -> Button | None:
@@ -72,4 +104,5 @@ def chosen(x: float, y: float, height: float) -> str | None:
 
 
 def _split(index: int) -> int:
-    return SPLIT if index >= len(MODES) else 0
+    """The gaps above a button: between the tools and the parts, and the parts and info."""
+    return SPLIT * ((index >= len(MODES)) + (index >= len(MODES) + len(KINDS)))

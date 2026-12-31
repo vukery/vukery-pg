@@ -10,7 +10,7 @@ from dataclasses import dataclass, replace
 
 from vukery.table.design import RAMP, Design, Point, Polygon, Shape, Strip
 
-from vukery_pg.shaping import apart, corners, railed, snapped
+from vukery_pg.shaping import apart, corners, snapped
 
 DRAWN = ("walls", "ramps")
 RAIL = 0.012                  # widths: a drawn wall's thickness
@@ -45,9 +45,7 @@ class Pen:
         points = self.points if to is None else (*self.points, to)
         if len(points) < 2:
             return None
-        if self.kind == "ramps":
-            return Strip(points, RAMP)
-        return Polygon(railed(points, RAIL))
+        return Strip(points, RAMP if self.kind == "ramps" else RAIL)   # a wall: a rail
 
     def closed(self) -> Shape | None:
         """The wall closed: its points as its outline. None with fewer than three."""

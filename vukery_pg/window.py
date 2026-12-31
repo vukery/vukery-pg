@@ -7,9 +7,11 @@ and keys turned into edits (:mod:`vukery_pg.session`) and the camera's moves
   It snaps to the grid, shown while it moves. **Drag** where there's no part (or
   **right-drag**) orbits, **shift and drag** (or the middle button) pans, and the **scroll
   wheel** zooms: a trackpad needs no second button.
-- **The palette** along the bottom (or **1 to 9**) chooses a part to add
+- **The palette** down the left (or **1 to 9**) chooses a part to add
   (:mod:`vukery_pg.adding`): a wall or a ramp is drawn a point at a time, and finished with
-  **Enter**; the others follow the mouse until a **click** places them. **Esc** stops.
+  **Enter**; the others follow the mouse until a **click** places them. **Esc** stops. Its
+  **E** tool erases a stretch of a drawn wall (:mod:`vukery_pg.erasing`), and its **ⓘ** opens
+  the info panel. **The views** down the right move the camera to where they say.
 - The keys (:mod:`vukery_pg.keys`) remove the picked part, snap or don't, move the camera,
   undo, save and play.
 
@@ -17,8 +19,6 @@ As vuk me's dashboard does, it imports pyglet only as the window opens, and keep
 makes as ``Any``: the editing (:class:`Controls`) is plain Python, and specced without one.
 """
 
-import subprocess
-import sys
 import time
 from pathlib import Path
 from typing import Any
@@ -29,12 +29,12 @@ from vukery_pg.adding import Adding
 from vukery_pg.camera import Camera
 from vukery_pg.clipboard import Clipboard
 from vukery_pg.drawing import Hud, Renderer
+from vukery_pg.erasing import Eraser
 from vukery_pg.geometry import LEVEL
 from vukery_pg.handling import MODES
 from vukery_pg.keys import pressed
-from vukery_pg.palette import chosen
+from vukery_pg.palette import chosen, viewed
 from vukery_pg.session import Session
-from vukery_pg.shaping import GRID
 
 TITLE = "vuk playground"
 LEFT, MIDDLE, RIGHT = 1, 2, 4  # pyglet's mouse buttons
@@ -70,11 +70,11 @@ class Controls:
         self.camera = Camera()
         self.adding = Adding(session)
         self.clipboard = Clipboard(session)
+        self.eraser = Eraser(session)
         self.mouse_at: Point | None = None
         self.pointer: tuple[float, float] = (0.0, 0.0)    # in points, as the palette's laid out
-        self.scale = 1.0              # pixels a point: 2 on a Retina screen
-        self.grabbed_level = "playfield"
-        self.is_helping = True
+        self.scale, self.grabbed_level = 1.0, "playfield"  # scale: pixels a point (Retina: 2)
+        self.is_informing = False   # the info panel open
         self.said, self.said_at = "", 0.0
 
     def say(self, words: str) -> None:
@@ -85,22 +85,37 @@ class Controls:
         """A mode or a part chosen from the palette; the part being added placed, or the pen's
         point put down; or a part taken: on the highest level with one under the mouse, else
         the playfield."""
-        if button != LEFT:
+        if button != LEFT or self._chose(x / self.scale, y / self.scale):
             return
-        if kind := chosen(x / self.scale, y / self.scale, self.size()[1] / self.scale):
-            self.choose(kind)
-        elif self.adding.kind:
+        if self.adding.kind:
             at = self.camera.on(x, y, self.size())
             self._added(self.adding.click(at) if at else None)
-        elif self.session.mode == "smooth":
-            self._smooth(x, y)
+        elif self.session.mode in ("smooth", "erase"):
+            self._on_walls(x, y)
         else:
             self._take(x, y)
 
+    def _chose(self, x: float, y: float) -> bool:
+        """Was the press, at ``x``, ``y`` in points, on what's over the table: the info panel
+        (closed, wherever it was), a view, or the palette?"""
+        width, height = self.size()
+        if self.is_informing:
+            self.is_informing = False
+        elif view := viewed(x, y, (width / self.scale, height / self.scale)):
+            self.camera.view(view)
+        elif kind := chosen(x, y, height / self.scale):
+            self.choose(kind)
+        else:
+            return False
+        return True
+
     def choose(self, kind: str) -> None:
-        """A mode (``"move"``, ``"rotate"``, ``"scale"``) for dragging; or a kind of part to
-        add: a wall or a ramp drawn with the pen, else a part placed with a click."""
-        if kind in MODES:
+        """A tool (:data:`vukery_pg.handling.MODES`); the info panel (``"info"``); or a kind
+        of part to add: a wall or a ramp drawn with the pen, else a part placed with a click."""
+        self.eraser.stop()
+        if kind == "info":
+            self.info()
+        elif kind in MODES:
             self.session.mode = kind
             self.adding.stop()
         else:
@@ -108,28 +123,33 @@ class Controls:
 
     def shown(self) -> tuple[Design, str | None]:
         """The design to draw, and its part picked: with the part being added, if any."""
-        design, part = self.session.design, self.adding.sketched(self.mouse_at)
+        design = self.session.design
+        part = self.adding.sketched(self.mouse_at) or self.eraser.sketched(self.mouse_at)
         if part is None:
             return design, self.session.picked
         return Design(design.outline, (*design.parts, part)), part.name
 
     def finish(self) -> None:
         """The wall or the ramp being drawn, added: if it's a line yet."""
-        if not self._added(self.adding.finish()):
-            self.say("put down two points or more, then Enter")
+        name = self.adding.finish()
+        self.say(f"added {name}" if name else "put down two points or more, then Enter")
 
     def delete(self) -> None:
         """The pen's last point taken back, drawing; else the picked part removed."""
         if not self.adding.back():
             self.session.remove()
 
-    def _added(self, name: str | None) -> str | None:
+    def _added(self, name: str | None) -> None:
         if name:
             self.say(f"added {name}")
-        return name
 
-    def _smooth(self, x: float, y: float) -> None:
-        """The sharp corners under the mouse rounded: on the highest level with any."""
+    def _on_walls(self, x: float, y: float) -> None:
+        """The sharp corners under the mouse rounded, smoothing: on the highest level with
+        any. Erasing, the stretch of a drawn wall started there, or erased."""
+        if self.session.mode == "erase":
+            at = self.camera.on(x, y, self.size())
+            self.say(self.eraser.click(at) if at else "")
+            return
         for level, height in reversed(self._heights()):
             at = self.camera.on(x, y, self.size(), height)
             if at is not None and self.session.smooth(at, level):
@@ -147,23 +167,14 @@ class Controls:
         left button moves what's taken, or smooths (brushing); else, and with the other
         buttons, the camera."""
         if held[0] & LEFT and self.session.mode == "smooth":
-            self._smooth(x, y)
+            self._on_walls(x, y)
         elif held[0] & LEFT and self.session.grab is not None:
             height = dict(self._heights())[self.grabbed_level]
             if at := self.camera.on(x, y, self.size(), height):
                 self.session.drag(at)
         else:
-            self._turn(moved, held)
+            _turned(self.camera, (moved, held), self.size()[1])
         self.hover(x, y)
-
-    def _turn(self, moved: tuple[float, float], held: tuple[int, int]) -> None:
-        """With shift (or the middle button) it pans; else it orbits."""
-        (dx, dy), (buttons, modifiers) = moved, held
-        if buttons & MIDDLE or modifiers & SHIFT:
-            step = self.camera.distance / max(1, self.size()[1])
-            self.camera.pan(-dx * step, -dy * step)
-        else:
-            self.camera.orbit(dx * ORBIT, -dy * ORBIT)
 
     def hover(self, x: float, y: float) -> None:
         """Where the mouse is over the playfield: where a part's added."""
@@ -175,36 +186,33 @@ class Controls:
         on Linux) held. See :mod:`vukery_pg.keys`."""
         pressed(self, name, is_accel, is_shift)
 
-    def snap(self) -> None:
-        """Snapping to the grid, or not, whichever it wasn't."""
-        self.session.grid = None if self.session.grid else GRID
-        self.say("snapping to the grid" if self.session.grid else "not snapping")
-
-    def help(self) -> None:
-        """The help shown, or hidden."""
-        self.is_helping = not self.is_helping
+    def info(self) -> None:
+        """The info panel opened, or closed."""
+        self.is_informing = not self.is_informing
 
     def let_go(self) -> None:
-        """Nothing picked, and nothing being added."""
+        """The info panel closed; else nothing picked, being added or being erased."""
+        if self.is_informing:
+            self.is_informing = False
+            return
         self.session.picked = None
         self.adding.stop()
-
-    def save(self) -> None:
-        written = self.session.save()
-        kept = ", ".join(path.name for path in self.session.kept)
-        drew = f"saved {written[0].name}, drew {', '.join(p.name for p in written[1:])}"
-        self.say(f"{drew} (the maps there before kept as {kept})" if kept else drew)
-
-    def play(self) -> None:
-        """Saved, and played in vuk me, beside the editor."""
-        self.save()
-        command = [sys.executable, "-m", "vukery.cli", "-C", str(self.game_dir), "me"]
-        subprocess.Popen(command)
-        self.say("playing it in vuk me")
+        self.eraser.stop()
 
     def _heights(self) -> list[tuple[str, float]]:
         """Each level, from the bottom up, and how high it is."""
         return [(level, index * LEVEL) for index, level in enumerate(self.session.design.levels)]
+
+
+def _turned(camera: Camera, dragged: tuple[tuple[float, float], tuple[int, int]], high: int):
+    """The camera moved for the mouse dragged ``(dx, dy)`` with ``(buttons, modifiers)`` held,
+    in a window ``high`` pixels: with shift (or the middle button) it pans; else it orbits."""
+    (dx, dy), (buttons, modifiers) = dragged
+    if buttons & MIDDLE or modifiers & SHIFT:
+        step = camera.distance / max(1, high)
+        camera.pan(-dx * step, -dy * step)
+    else:
+        camera.orbit(dx * ORBIT, -dy * ORBIT)
 
 
 class _Handlers:
@@ -269,7 +277,7 @@ def _key_names() -> dict[int, str]:
     named = {key.BACKSPACE: "delete", key.DELETE: "delete", key.ESCAPE: "escape"}
     named |= {key.ENTER: "enter", key.RETURN: "enter"}
     named |= {key.LEFT: "left", key.RIGHT: "right", key.UP: "up", key.DOWN: "down"}
-    letters = {getattr(key, letter.upper()): letter for letter in "zsptfhrgmocxv"}
+    letters = {getattr(key, letter.upper()): letter for letter in "zsptfhrgmocxvei"}
     return {**digits, **named, **letters}
 
 

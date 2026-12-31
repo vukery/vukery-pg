@@ -10,22 +10,15 @@ from vukery.table.design import Box, Design, Disc, Part
 
 from vukery_pg.camera import Camera
 from vukery_pg.geometry import Mesh, scene
-from vukery_pg.palette import NAMES, WIDE
+from vukery_pg.infobox import Infobox
+from vukery_pg.palette import VIEW_WIDE, WIDE
+from vukery_pg.telling import usage
 from vukery_pg.toolbox import Toolbox
+from vukery_pg.viewbox import Viewbox
 
 NEAR, FAR = 0.01, 60.0        # widths: what the camera sees, from and to
 BACKGROUND = (0.08, 0.08, 0.11, 1.0)
-HELP = (
-    "tools: M move, R rotate, S scale (drag a part), O smooth (brush a wall's corners)   "
-    "G: snap, or not\n"
-    "parts, 1 to 9: walls and ramps are drawn, a click a point, then Enter; the others go where "
-    "you click   Esc: stop   delete: remove\n"
-    "⌘C ⌘X ⌘V: copy, cut, paste at the mouse   ⇧H ⇧V: flip across, up and down   "
-    "⌘Z ⇧⌘Z: undo, redo\n"
-    "drag the table: orbit   shift-drag: pan   scroll: zoom   arrows: orbit   F: front   "
-    "T: above   ⌘S: save   P: play   H: help"
-)
-BAND = (16, 16, 22, 200)      # behind the help and the status line
+BAND = (16, 16, 22, 200)      # behind the tool's usage and the status line
 SAYING = 4.0                  # seconds a status message shows
 WINDOW_BLOCK = "uniform WindowBlock { mat4 projection; mat4 view; } window;"
 LIT = f"""#version 330 core
@@ -141,8 +134,10 @@ class Renderer:
 
 
 class Hud:
-    """The palette down the left (:mod:`vukery_pg.toolbox`), the help along the top, and
-    what's picked and saved along the bottom: each on a dark band, to read over the table."""
+    """Over the table, flat: the palette down the left (:mod:`vukery_pg.toolbox`), the views
+    down the right (:mod:`vukery_pg.viewbox`), how to use the chosen tool along the top, what's
+    picked and saved along the bottom, and the info panel (:mod:`vukery_pg.infobox`) over all,
+    when it's open."""
 
     def __init__(self) -> None:
         import pyglet
@@ -151,37 +146,47 @@ class Hud:
         behind, front = pyglet.graphics.Group(order=0), pyglet.graphics.Group(order=1)
         font: dict[str, Any] = {"font_size": 11, "color": (235, 235, 245, 255)}
         font["batch"] = self.batch
-        self.help: Any = pyglet.text.Label(
-            HELP, x=WIDE + 12, y=0, multiline=True, width=1400, anchor_y="top", group=front, **font,
+        self.usage: Any = pyglet.text.Label(
+            "", x=WIDE + 12, y=0, multiline=True, width=900, anchor_y="top", group=front, **font,
         )
         self.status: Any = pyglet.text.Label("", x=WIDE + 12, y=9, group=front, **font)
-        self.help_band, self.status_band = _bands(pyglet, self.batch, behind)
-        self.toolbox = Toolbox(self.batch, font)
+        self.usage_band, self.status_band = _bands(pyglet, self.batch, behind)
+        self.toolbox, self.viewbox = Toolbox(self.batch, font), Viewbox(self.batch, font)
+        self.infobox = Infobox(self.batch, font)
 
     def draw(self, window: Any, controls: Any) -> None:
-        """Over the table, flat: the palette, the help if it's showing, and the status line."""
-        from pyglet.math import Mat4
-
-        pixels = window.get_size()
-        width, height = pixels[0] / controls.scale, pixels[1] / controls.scale   # points
-        window.projection = Mat4.orthogonal_projection(0, width, 0, height, -255, 255)
-        window.view = Mat4()
-        self._bands(width, height, controls.is_helping)
-        self.status.text = status(controls)
+        """The palette, the views, the usage, the status line, and the info panel if open."""
+        size = _flat(window, controls.scale)
+        self.usage.text, self.status.text = usage(controls), status(controls)
+        self._bands(*size)
         lit = {controls.adding.kind, controls.session.mode}
-        self.toolbox.draw(height, lit, controls.pointer)
+        self.toolbox.draw(size[1], lit, controls.pointer)
+        self.viewbox.draw(size, controls.camera.seen, controls.pointer)
+        self.infobox.draw(size, controls.is_informing)
         self.batch.draw()
 
-    def _bands(self, width: float, height: float, is_helping: bool) -> None:
-        """The help, and the bands behind it and the status line, as wide as the window."""
-        self.help.y, self.help.width = height - 10, max(200, width - WIDE - 24)
-        self.help.visible = self.help_band.visible = is_helping
-        self.help_band.width = self.status_band.width = width - WIDE
-        self.help_band.height = self.help.content_height + 18
-        self.help_band.y = height - self.help_band.height
+    def _bands(self, width: float, height: float) -> None:
+        """The usage, and the bands behind it and the status line, between the strips."""
+        between = width - WIDE - VIEW_WIDE
+        self.usage.y, self.usage.width = height - 10, max(200, between - 24)
+        self.usage_band.width = self.status_band.width = between
+        self.usage_band.height = self.usage.content_height + 18
+        self.usage_band.y = height - self.usage_band.height
+
+
+def _flat(window: Any, scale: float) -> tuple[float, float]:
+    """The window drawn on flat, in points (``scale`` pixels each): how big it is in them."""
+    from pyglet.math import Mat4
+
+    pixels = window.get_size()
+    size = (pixels[0] / scale, pixels[1] / scale)
+    window.projection = Mat4.orthogonal_projection(0, size[0], 0, size[1], -255, 255)
+    window.view = Mat4()
+    return size
+
 
 def _bands(pyglet: Any, batch: Any, group: Any) -> tuple[Any, Any]:
-    """The dark bands behind the help and behind the status line."""
+    """The dark bands behind the usage and behind the status line."""
     band: dict[str, Any] = {"color": BAND, "batch": batch, "group": group}
     rectangle = pyglet.shapes.Rectangle
     return rectangle(WIDE, 0, 1, 1, **band), rectangle(WIDE, 0, 1, 30, **band)
@@ -192,27 +197,11 @@ def status(controls: Any) -> str:
     import time
 
     session = controls.session
-    if adding := _adding(controls):
-        return adding
-    part = described(session.part(session.picked)) if session.picked else session.mode
+    part = described(session.part(session.picked)) if session.picked else ""
     saved = "changed: ⌘S to save" if session.is_changed else "saved"
     grid = "" if session.grid else "not snapping (G)"
     said = controls.said if time.monotonic() - controls.said_at < SAYING else ""
     return "   ".join(words for words in (part, saved, grid, said) if words)
-
-
-def _adding(controls: Any) -> str:
-    """What to do next, adding a part: or nothing, if one isn't being added."""
-    adding = controls.adding
-    if adding.placing:
-        kind = NAMES[adding.placing].lower()
-        return f"adding a {kind}: click the playfield where it goes (Esc: stop)"
-    if adding.pen is None:
-        return ""
-    kind = NAMES[adding.pen.kind].lower()
-    done = "Enter: finish" + (", or click the first point to close it" if kind == "wall" else "")
-    steps = f"click to put down each point   {done}   delete: undo a point   Esc: stop"
-    return f"drawing a {kind}: {steps}"
 
 
 def described(part: Part) -> str:

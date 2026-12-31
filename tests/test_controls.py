@@ -4,11 +4,14 @@ import shutil
 from pathlib import Path
 
 from PIL import Image
+from vukery.table.design import Strip
 from vukery.testing import expect
 
 from vukery_pg.drawing import status
-from vukery_pg.palette import buttons
+from vukery_pg.palette import buttons, view_buttons
+from vukery_pg.pen import RAIL
 from vukery_pg.session import Session
+from vukery_pg.telling import usage
 from vukery_pg.window import LEFT, RIGHT, SHIFT, Controls
 
 COMETS = Path(__file__).parents[2] / "vukery" / "tests" / "table" / "comets_design.yaml"
@@ -82,7 +85,7 @@ def describe_the_keys():
     def it_chooses_a_part_and_places_it_where_the_playfield_is_clicked(tmp_path):
         controls = _controls(tmp_path, design=False)
         controls.key("3")
-        expect(status(controls)).to_contain("adding a pop bumper: click the playfield")
+        expect(usage(controls)).to_contain("Adding a pop bumper: click the playfield")
         controls.press(*_pixel(controls, (0.5, 0.5)), LEFT)
         pop = controls.session.part("pops_1").shape
         expect((round(pop.at[0], 1), round(pop.at[1], 1))).to_equal((0.5, 0.5))
@@ -130,12 +133,27 @@ def describe_the_keys():
         controls.key("s", is_accel=True)
         expect(status(controls)).to_contain("the maps there before kept as playfield.hand.png")
 
-    def it_hides_the_help_and_lets_go_of_the_pick(tmp_path):
+    def it_opens_the_info_panel_and_esc_closes_it_before_letting_go(tmp_path):
         controls = _controls(tmp_path)
         controls.session.picked = "s_pop_left"
-        controls.key("h")
+        controls.key("i")
+        expect(controls.is_informing).to_be(True)
         controls.key("escape")
-        expect((controls.is_helping, controls.session.picked)).to_equal((False, None))
+        expect((controls.is_informing, controls.session.picked)).to_equal((False, "s_pop_left"))
+        controls.key("escape")
+        expect(controls.session.picked).to_be_none()
+
+    def it_closes_the_info_panel_with_a_click_anywhere_doing_nothing_else(tmp_path):
+        controls = _controls(tmp_path)
+        controls.choose("info")
+        controls.press(*_pixel(controls, (0.33, 0.69)), LEFT)
+        expect((controls.is_informing, controls.session.picked)).to_equal((False, None))
+
+    def it_tells_how_to_use_the_tool_chosen(tmp_path):
+        controls = _controls(tmp_path)
+        expect(usage(controls)).to_contain("Move: drag a part")
+        controls.key("e")
+        expect(usage(controls)).to_contain("Erase: click a drawn wall")
 
     def it_says_whats_picked_and_whether_its_saved(tmp_path):
         controls = _controls(tmp_path)
@@ -170,9 +188,10 @@ def describe_the_pen():
         controls.key("1")
         for place in ((0.2, 0.3), (0.5, 0.3), (0.5, 0.5)):
             controls.press(*_pixel(controls, place), LEFT)
-        expect(status(controls)).to_contain("drawing a wall: click to put down each point")
+        expect(usage(controls)).to_contain("Drawing a wall: click to put down each point")
         controls.key("enter")
-        expect(len(controls.session.part("walls_1").shape.points)).to_equal(6)
+        wall = controls.session.part("walls_1").shape
+        expect((type(wall), len(wall.points), wall.width)).to_equal((Strip, 3, RAIL))
         expect(controls.adding.pen).to_be_none()
 
     def it_closes_a_wall_with_a_click_on_its_first_point(tmp_path):
@@ -220,17 +239,28 @@ def describe_the_palette():
         controls = _controls(tmp_path, design=False)
         controls.scale = 2.0
         pop = next(b for b in buttons(SIZE[1] / 2) if b.kind == "pops")
-        controls.press((pop.x + 20) * 2, (pop.y + 20) * 2, LEFT)
+        controls.press((pop.x + pop.size[0] / 2) * 2, (pop.y + pop.size[1] / 2) * 2, LEFT)
         expect(controls.adding.placing).to_equal("pops")
         controls.hover(80, 60)
         expect(controls.pointer).to_equal((40.0, 30.0))
 
     def it_stacks_its_tools_then_its_parts_down_the_left(tmp_path):
         laid = buttons(SIZE[1])
-        expect([b.kind for b in laid][:5]).to_equal(["move", "rotate", "scale", "smooth", "walls"])
+        kinds = [b.kind for b in laid]
+        expect(kinds[:6]).to_equal(["move", "rotate", "scale", "smooth", "erase", "walls"])
+        expect(kinds[-1]).to_equal("info")
         expect(all(b.x < 60 for b in laid)).to_be(True)
         expect(laid[-1].y > 0).to_be(True)
-        expect(laid[4].tip).to_equal("Wall   1")
+        expect(laid[5].tip).to_equal("Wall   1")
+
+    def it_moves_the_camera_to_the_view_clicked_down_the_right(tmp_path):
+        controls = _controls(tmp_path)
+        left = next(b for b in view_buttons(*SIZE) if b.kind == "left")
+        expect(left.x > SIZE[0] - 80).to_be(True)
+        controls.press(left.x + 5, left.y + 5, LEFT)
+        expect((controls.camera.seen, controls.camera.yaw)).to_equal(("left", 90.0))
+        controls.camera.orbit(5.0, 0.0)
+        expect(controls.camera.seen).to_be_none()
 
 
 def describe_smoothing_flipping_and_the_clipboard():
@@ -266,4 +296,33 @@ def describe_smoothing_flipping_and_the_clipboard():
         controls.key("v", is_shift=True)
         expect(controls.session.part("s_star").shape.angle).to_equal(180.0)
         controls.key("h")
-        expect(controls.is_helping).to_be(False)
+        expect(controls.is_informing).to_be(False)
+
+
+def describe_erasing():
+    def it_erases_the_stretch_of_a_drawn_wall_between_two_clicks(tmp_path):
+        controls = _controls(tmp_path, design=False)
+        controls.key("1")
+        for place in ((0.2, 0.3), (0.8, 0.3)):
+            controls.press(*_pixel(controls, place), LEFT)
+        controls.key("enter")
+        controls.key("e")
+        controls.press(*_pixel(controls, (0.4, 0.3)), LEFT)
+        expect(status(controls)).to_contain("erasing walls_1 from there")
+        controls.hover(*_pixel(controls, (0.6, 0.3)))
+        expect(controls.shown()[1]).to_equal("erasing")
+        controls.press(*_pixel(controls, (0.6, 0.3)), LEFT)
+        walls = {p.name: p.shape.points for p in controls.session.design.parts}
+        expect(sorted(walls)).to_equal(["walls_1", "walls_2"])
+        ends = [round(x, 1) for x in (walls["walls_1"][0][0], walls["walls_1"][-1][0])]
+        expect(ends + [round(x, 1) for x, _ in walls["walls_2"]]).to_equal([0.2, 0.4, 0.6, 0.8])
+        controls.key("z", is_accel=True)
+        expect(len(controls.session.design.parts)).to_equal(1)
+
+    def it_says_a_solid_wall_cant_be_cut(tmp_path):
+        controls = _controls(tmp_path, design=False)
+        controls.session.add("walls", (0.5, 0.5))
+        controls.key("e")
+        controls.press(*_pixel(controls, (0.5, 0.5)), LEFT)
+        expect(status(controls)).to_contain("solid walls can't be cut")
+

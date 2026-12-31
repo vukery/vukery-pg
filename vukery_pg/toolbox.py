@@ -45,8 +45,9 @@ class Toolbox:
         self.tip.visible = self.tip_back.visible = over is not None
         if over is not None:
             self.tip.text = over.tip
-            self.tip.x, self.tip.y = WIDE + 2 * GAP + 8, over.y + SIZE / 2
-            self.tip_back.x, self.tip_back.y = WIDE + 2 * GAP, over.y + SIZE / 2 - 13
+            middle = over.y + over.size[1] / 2
+            self.tip.x, self.tip.y = WIDE + 2 * GAP + 8, middle
+            self.tip_back.x, self.tip_back.y = WIDE + 2 * GAP, middle - 13
             self.tip_back.width = self.tip.content_width + 16
 
     def _lay_out(self, height: float) -> None:
@@ -58,11 +59,11 @@ class Toolbox:
         self.panel.height, self.height = height, height
         laid = buttons(height)
         kept: dict[str, Any] = {"batch": self.batch, "group": self.groups[0]}
-        self.backs = [pyglet.shapes.Rectangle(b.x, b.y, SIZE, SIZE, BUTTON, **kept) for b in laid]
-        inside = SIZE - 2 * PAD
+        self.backs = [pyglet.shapes.Rectangle(b.x, b.y, *b.size, BUTTON, **kept) for b in laid]
+        pad = PAD * laid[0].size[0] / SIZE
         icons: dict[str, Any] = {"batch": self.batch, "group": self.groups[1]}
         self.marks = [
-            _shape(pyglet, mark, (b.x + PAD, b.y + PAD, inside), icons)
+            _shape(pyglet, mark, (b.x + pad, b.y + pad, b.size[0] - 2 * pad), icons)
             for b in laid
             for mark in ICONS[b.kind]
         ]

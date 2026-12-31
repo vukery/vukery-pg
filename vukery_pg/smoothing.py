@@ -7,8 +7,9 @@ than ``SHARP``, so brushing over a rounded corner again leaves it as it is.
 """
 
 import math
+from dataclasses import replace
 
-from vukery.table.design import Point, Polygon, Shape, Strip
+from vukery.table.design import Design, Point, Polygon, Shape, Strip
 
 from vukery_pg.geometry import place, world
 from vukery_pg.shaping import apart
@@ -26,7 +27,7 @@ def sharp_corners(shape: Shape, at: Point) -> list[int]:
     """The indices of the shape's sharp corners within the brush of ``at``: a wall's or a
     slingshot's, or a ramp's bends (not its ends)."""
     match shape:
-        case Polygon(points):
+        case Polygon(points, posts=None):
             indices = range(len(points))
         case Strip(points):
             indices = range(1, len(points) - 1)
@@ -37,6 +38,18 @@ def sharp_corners(shape: Shape, at: Point) -> list[int]:
         index for index in indices
         if apart(at, shape.points[index]) <= BRUSH and _turn(spots, index) > SHARP
     ]
+
+
+def smoothed(design: Design, at: Point, level: str) -> tuple[Design, str] | None:
+    """The design with the sharp corners near a place on a level rounded, on the first part
+    with any, and that part's name: None, if there were none."""
+    for part in (p for p in design.parts if p.level == level):
+        found = sharp_corners(part.shape, at)
+        if found and isinstance(part.shape, Polygon | Strip):
+            changed = replace(part, shape=rounded(part.shape, found))
+            parts = tuple(changed if p.name == part.name else p for p in design.parts)
+            return replace(design, parts=parts), part.name
+    return None
 
 
 def rounded(shape: Polygon | Strip, indices: list[int], radius: float = RADIUS) -> Polygon | Strip:

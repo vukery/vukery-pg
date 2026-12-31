@@ -12,7 +12,6 @@ from vukery_pg.geometry import place, world
 GRID = 0.005                  # widths between the grid's lines: places snap to them (2 pixels)
 TURN = 5.0                    # degrees: a part turns by steps of these, snapping
 STRETCH = 0.05                # a part grows by steps of this much of its size, snapping
-MITRE = 3.0                   # a drawn wall's corner reaches at most this many times as far
 
 
 def snapped(at: Point, step: float | None) -> Point:
@@ -144,37 +143,3 @@ def apart(a: Point, b: Point) -> float:
     """How far apart two places are, in widths."""
     (ax, ay), (bx, by) = world(a), world(b)
     return math.hypot(ax - bx, ay - by)
-
-
-def railed(points: tuple[Point, ...], thickness: float) -> tuple[Point, ...]:
-    """A wall drawn as a line through ``points``, ``thickness`` widths thick: its outline, out
-    along one side and back along the other, with mitred corners."""
-    spots = [world(point) for point in points]
-    sides = [_normal(spots, index) for index in range(len(spots))]
-    out, back = _offset(spots, sides, thickness / 2), _offset(spots, sides, -thickness / 2)
-    return (*out, *reversed(back))
-
-
-Spot = tuple[float, float]     # a place in widths
-
-
-def _offset(spots: list[Spot], sides: list[Spot], by: float) -> list[Point]:
-    """Each spot moved ``by`` widths across the line."""
-    return [place(x + nx * by, y + ny * by) for (x, y), (nx, ny) in zip(spots, sides, strict=True)]
-
-
-def _normal(spots: list[tuple[float, float]], index: int) -> tuple[float, float]:
-    """Across the line at a point: the sides' normals met halfway, longer at a sharp corner."""
-    before = _across(spots[max(index - 1, 0)], spots[max(index, 1)])
-    after = _across(spots[min(index, len(spots) - 2)], spots[min(index + 1, len(spots) - 1)])
-    nx, ny = before[0] + after[0], before[1] + after[1]
-    length = math.hypot(nx, ny) or 1.0
-    reach = min(MITRE, 1 / max((nx * before[0] + ny * before[1]) / length, 1 / MITRE))
-    return nx / length * reach, ny / length * reach
-
-
-def _across(a: tuple[float, float], b: tuple[float, float]) -> tuple[float, float]:
-    """The unit normal to the left of the way from ``a`` to ``b``."""
-    dx, dy = b[0] - a[0], b[1] - a[1]
-    length = math.hypot(dx, dy) or 1.0
-    return -dy / length, dx / length

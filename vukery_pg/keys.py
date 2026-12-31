@@ -1,7 +1,8 @@
 """The keys, by name, as the controls' edits and the camera's moves. Plain Python.
 
-- **M**, **R**, **S** and **O** choose the tool: dragging a part moves it, rotates it or
-  scales it; brushing over a wall's corners rounds them.
+- **M**, **R**, **S**, **O** and **E** choose the tool: dragging a part moves it, rotates it
+  or scales it; brushing over a wall's corners rounds them; two clicks on a drawn wall erase
+  the stretch between.
 - **1 to 9** choose a part to add; **Enter** finishes a wall or a ramp being drawn; **Esc**
   stops adding, and lets go of the picked part. **Delete** removes the picked part, or takes
   back the pen's last point.
@@ -10,13 +11,15 @@
 - **⌘C**, **⌘X** and **⌘V** copy, cut and paste the picked part, pasted where the mouse is.
   **⇧H** flips it left for right, **⇧V** top for bottom.
 - **⌘Z** undoes, **⇧⌘Z** redoes (Ctrl on Linux); **⌘S** saves; **P** saves and plays.
-  **H** hides the help.
+  **I** opens the info panel (and Esc, or a click, closes it).
 """
 
 from collections.abc import Callable
 from typing import TYPE_CHECKING
 
+from vukery_pg.saving import play, save
 from vukery_pg.session import KINDS
+from vukery_pg.shaping import GRID
 
 if TYPE_CHECKING:
     from vukery_pg.window import Controls
@@ -26,7 +29,7 @@ Action = Callable[["Controls"], object]
 ACCEL: dict[tuple[str, bool], Action] = {
     ("z", False): lambda c: c.session.undo(),
     ("z", True): lambda c: c.session.redo(),
-    ("s", False): lambda c: c.save(),
+    ("s", False): save,
     ("c", False): lambda c: c.clipboard.copy(),
     ("x", False): lambda c: c.clipboard.cut(),
     ("v", False): lambda c: c.clipboard.paste(c.mouse_at),
@@ -40,17 +43,18 @@ PLAIN: dict[str, Action] = {
     "r": lambda c: c.choose("rotate"),
     "s": lambda c: c.choose("scale"),
     "o": lambda c: c.choose("smooth"),
+    "e": lambda c: c.choose("erase"),
     "enter": lambda c: c.finish(),
     "delete": lambda c: c.delete(),
-    "g": lambda c: c.snap(),
+    "g": lambda c: _snap(c),
     "left": lambda c: c.camera.orbit(-ARROW, 0.0),
     "right": lambda c: c.camera.orbit(ARROW, 0.0),
     "up": lambda c: c.camera.orbit(0.0, ARROW),
     "down": lambda c: c.camera.orbit(0.0, -ARROW),
     "f": lambda c: c.camera.front(),
     "t": lambda c: c.camera.top_down(),
-    "p": lambda c: c.play(),
-    "h": lambda c: c.help(),
+    "p": play,
+    "i": lambda c: c.info(),
     "escape": lambda c: c.let_go(),
 }
 
@@ -67,3 +71,10 @@ def pressed(controls: Controls, name: str, is_accel: bool, is_shift: bool) -> No
         action = (SHIFTED.get(name) if is_shift else None) or PLAIN.get(name)
     if action is not None:
         action(controls)
+
+
+def _snap(controls: Controls) -> None:
+    """Snapping to the grid, or not, whichever it wasn't."""
+    session = controls.session
+    session.grid = None if session.grid else GRID
+    controls.say("snapping to the grid" if session.grid else "not snapping")

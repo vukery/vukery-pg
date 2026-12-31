@@ -29,21 +29,22 @@ from vukery.table.design import (
     written,
 )
 from vukery.table.maps import maps
+from vukery.table.rubber import outline
 
 from vukery_pg.geometry import world
 from vukery_pg.handling import Drag, handled
 from vukery_pg.shaping import GRID, apart, corners, middle, mirrored, moved, snapped
-from vukery_pg.smoothing import rounded, sharp_corners
+from vukery_pg.smoothing import smoothed
 
 REACH = 0.03                  # widths: this near a part or a point, a press takes it
 HEADING = "The table's design: vuk playground and vuk out draw its maps from it."
 # a new part of each kind, round where it's put: its places, in widths from the mouse
 POST = ((-0.01, -0.03), (0.01, -0.03), (0.01, 0.03), (-0.01, 0.03))
-SLING = ((-0.04, 0.1), (-0.04, -0.02), (0.04, -0.06))   # its face: first point to last
-POSTS = 0.02                  # widths: a new slingshot's corners rounded, round its posts
+SLING = ((-0.04, 0.1), (-0.04, -0.02), (0.04, -0.06))   # its posts: its face first to last
+POSTS = 0.0185                # widths: a ¾" post's radius, on a 20¼" playfield
 NEW: dict[str, Callable[[Point], Shape]] = {
     "walls": lambda at: Polygon(_around(at, POST)),
-    "slingshots": lambda at: rounded(Polygon(_around(at, SLING)), [0, 1, 2], POSTS),
+    "slingshots": lambda at: Polygon(_around(at, SLING), POSTS),
     "pops": lambda at: Disc(at, 0.04),
     "targets": lambda at: Box(at, 0.05, 0.012, 270.0),
     "drop_targets": lambda at: Box(at, 0.05, 0.012, 270.0),
@@ -119,14 +120,10 @@ class Session:
     def smooth(self, at: Point, level: str = "playfield") -> str | None:
         """The sharp corners near a place on a level rounded, as one edit: the name of the
         part they're on (picked), if there were any."""
-        for part in (p for p in self.design.parts if p.level == level):
-            corners_ = sharp_corners(part.shape, at)
-            if corners_ and isinstance(part.shape, Polygon | Strip):
-                shape = rounded(part.shape, corners_)
-                self._edit(_with(self.design, replace(part, shape=shape)))
-                self.picked = part.name
-                return part.name
-        return None
+        found = smoothed(self.design, at, level)
+        if found:
+            self.change(*found)
+        return found[1] if found else None
 
     def flip(self, is_across: bool) -> None:
         """The picked part flipped round its middle: left for right, or top for bottom."""
@@ -164,6 +161,11 @@ class Session:
         kept = tuple(part for part in self.design.parts if part.name != self.picked)
         self._edit(replace(self.design, parts=kept))
         self.picked = None
+
+    def change(self, design: Design, picked: str | None = None) -> None:
+        """A new design, as one edit, with the part named ``picked`` picked (None: none)."""
+        self._edit(design)
+        self.picked = picked
 
     def undo(self) -> None:
         """Back to the design before the last edit."""
@@ -242,8 +244,8 @@ def _is_over(at: Point, shape: Shape) -> bool:
     """Is a place over a shape: inside a wall's or a slingshot's outline, a pop or a box, on a
     ramp, or by a gate?"""
     match shape:
-        case Polygon() | Box():
-            return _within(at, shape.points if isinstance(shape, Polygon) else shape.corners())
+        case Polygon() | Box():                                 # a slingshot's, round its posts
+            return _within(at, outline(shape) if isinstance(shape, Polygon) else shape.corners())
         case Disc(middle, radius):
             return apart(at, middle) <= radius
         case Strip(points, width):

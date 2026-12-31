@@ -12,6 +12,7 @@ import math
 from dataclasses import dataclass, field
 
 from vukery.table.design import Box, Design, Disc, Line, Part, Point, Polygon, Strip
+from vukery.table.rubber import outline
 
 LEVEL = 0.12                  # widths between levels: about 2.7 inches
 HEIGHTS = {                   # widths: about 22.5 inches to a width
@@ -78,19 +79,31 @@ def scene(design: Design, picked: str | None = None) -> Mesh:
 
 
 def add(mesh: Mesh, part: Part, floor: float, colour: Colour) -> None:
-    """One part, standing on ``floor``: a ramp, its floor's thickness under its level."""
-    if isinstance(part.shape, Strip):
-        for ends in itertools.pairwise(part.shape.points):
-            mesh.prism(_thick(ends, part.shape.width), floor - HEIGHTS["ramps"], floor, colour)
-        return
-    mesh.prism(_outline(part.shape), floor, floor + HEIGHTS[part.kind], colour)
+    """One part, standing on ``floor``: a ramp, its floor's thickness under its level; a drawn
+    wall along its line, each bend rounded with a post."""
+    top = floor + HEIGHTS[part.kind]
+    match part.shape:
+        case Strip() as ramp if part.kind == "ramps":
+            _rail(mesh, ramp, (floor - HEIGHTS["ramps"], floor), colour)
+        case Strip() as rail:
+            _rail(mesh, rail, (floor, top), colour)
+            for bend in rail.points[1:-1]:
+                mesh.prism(_circle(bend, rail.width / 2), floor, top, colour)
+        case shape:
+            mesh.prism(_outline(shape), floor, top, colour)
+
+
+def _rail(mesh: Mesh, rail: Strip, span: tuple[float, float], colour: Colour) -> None:
+    """Each stretch of a rail stood up from the bottom of ``span`` to its top."""
+    for ends in itertools.pairwise(rail.points):
+        mesh.prism(_thick(ends, rail.width), *span, colour)
 
 
 def _outline(shape: Polygon | Disc | Box | Line) -> list[Point]:
-    """A part's outline, seen from above, as places."""
+    """A part's outline, seen from above, as places: a slingshot's rubber round its posts."""
     match shape:
-        case Polygon(points):
-            return list(points)
+        case Polygon():
+            return list(outline(shape))
         case Disc(at, radius):
             return _circle(at, radius)
         case Box():

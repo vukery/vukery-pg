@@ -12,7 +12,7 @@ from vukery.table.design import Point, Shape
 from vukery_pg.geometry import world
 from vukery_pg.shaping import STRETCH, TURN, apart, corners, middle, moved, resized, snapped, turned
 
-MODES = ("move", "rotate", "scale", "smooth")   # smoothing: see vukery_pg.smoothing
+MODES = ("move", "rotate", "scale", "smooth", "erase")   # see vukery_pg.smoothing, .erasing
 SMALLEST = 0.1                # a part scales down to a tenth of its size, and no further
 
 

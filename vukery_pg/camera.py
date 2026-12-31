@@ -16,6 +16,16 @@ from vukery_pg.geometry import Vec, place
 UP: Vec = (0.0, 0.0, 1.0)
 LOWEST, HIGHEST = 8.0, 89.5   # degrees of pitch: never under the table, nor quite overhead
 NEAREST, FARTHEST = 0.4, 8.0  # widths from the target
+MIDDLE: Vec = (0.5, 1.0, 0.0)  # the playfield's middle
+# the views to choose from, by name: what it looks at, how far from it, and the yaw and pitch
+VIEWS: dict[str, tuple[Vec, float, float, float]] = {
+    "front": (MIDDLE, 2.6, 0.0, 55.0),            # from where the player stands, as it opens
+    "player": ((0.5, 0.75, 0.0), 2.0, 0.0, 22.0),   # low, the player's eye
+    "top": (MIDDLE, 2.8, 0.0, HIGHEST),           # straight down, the right way up
+    "left": (MIDDLE, 2.6, 90.0, 35.0),
+    "right": (MIDDLE, 2.6, 270.0, 35.0),
+    "back": (MIDDLE, 2.6, 180.0, 45.0),
+}
 
 
 @dataclass
@@ -27,6 +37,7 @@ class Camera:
     yaw: float = 0.0
     pitch: float = 55.0
     fov: float = 45.0         # degrees, top to bottom
+    seen: str | None = "front"  # the view it's at, if it hasn't moved since
 
     @property
     def eye(self) -> Vec:
@@ -39,16 +50,18 @@ class Camera:
 
     def orbit(self, yaw: float, pitch: float) -> None:
         """Round the target by ``yaw`` degrees, and ``pitch`` degrees up."""
+        self.seen = None
         self.yaw = (self.yaw + yaw) % 360
         self.pitch = min(HIGHEST, max(LOWEST, self.pitch + pitch))
 
     def zoom(self, times: float) -> None:
         """Nearer the target (``times`` under 1) or farther (over 1)."""
+        self.seen = None
         self.distance = min(FARTHEST, max(NEAREST, self.distance * times))
 
     def pan(self, right: float, ahead: float) -> None:
         """The target moved along the table: ``right`` and ``ahead`` as the eye sees them."""
-        yaw = math.radians(self.yaw)
+        self.seen, yaw = None, math.radians(self.yaw)
         x, y, z = self.target
         dx = math.cos(yaw) * right + math.sin(yaw) * ahead
         dy = -math.sin(yaw) * right + math.cos(yaw) * ahead
@@ -75,15 +88,18 @@ class Camera:
         along = (height - ez) / wz
         return place(ex + wx * along, ey + wy * along)
 
+    def view(self, name: str) -> None:
+        """One of the views (:data:`VIEWS`), by its name."""
+        self.target, self.distance, self.yaw, self.pitch = VIEWS[name]
+        self.seen = name
+
     def front(self) -> None:
         """From the front, where the player stands, as it opens."""
-        fresh = Camera()
-        self.target, self.yaw, self.pitch = fresh.target, fresh.yaw, fresh.pitch
-        self.distance = fresh.distance
+        self.view("front")
 
     def top_down(self) -> None:
         """Straight down over the whole table, the right way up."""
-        self.target, self.yaw, self.pitch, self.distance = (0.5, 1.0, 0.0), 0.0, HIGHEST, 2.8
+        self.view("top")
 
 
 def _minus(a: Vec, b: Vec) -> Vec:

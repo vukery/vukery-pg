@@ -58,6 +58,17 @@ SMOOTH = (
     Mark("arc", (0.5, 0.5, 0.3, 90.0, 90.0), LIGHT, 0.12),
     Mark("line", (0.5, 0.8, 0.88, 0.8), WALL, 0.12),
 )
+ERASE = (
+    Mark("line", (0.1, 0.3, 0.34, 0.3), WALL, 0.14),           # a wall, a stretch of it gone
+    Mark("line", (0.66, 0.3, 0.9, 0.3), WALL, 0.14),
+    Mark("polygon", (0.38, 0.5, 0.62, 0.5, 0.78, 0.86, 0.54, 0.86), (236, 130, 150)),
+    Mark("polygon", (0.38, 0.5, 0.62, 0.5, 0.54, 0.38, 0.30, 0.38), LIGHT),
+)
+INFO = (
+    Mark("arc", (0.5, 0.5, 0.38, 0.0, 360.0), LIGHT, 0.08),
+    Mark("circle", (0.5, 0.7, 0.06), LIGHT),
+    Mark("line", (0.5, 0.25, 0.5, 0.56), LIGHT, 0.1),
+)
 WALLS = (
     Mark("line", (0.2, 0.12, 0.2, 0.72), WALL, 0.16),
     Mark("line", (0.2, 0.72, 0.85, 0.88), WALL, 0.16),
@@ -110,6 +121,8 @@ ICONS: dict[str, tuple[Mark, ...]] = {
     "rotate": ROTATE,
     "scale": SCALE,
     "smooth": SMOOTH,
+    "erase": ERASE,
+    "info": INFO,
     "walls": WALLS,
     "slingshots": SLINGSHOTS,
     "pops": POPS,
