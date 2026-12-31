@@ -102,6 +102,22 @@ def describe_adding_and_removing():
         session.undo()
         expect(session.part("s_pop_left").kind).to_equal("pops")
 
+    def it_picks_nothing_once_an_undo_takes_the_picked_part_away(tmp_path):
+        session = Session(tmp_path)
+        session.add("pops", (0.3, 0.5))
+        session.undo()
+        expect(session.picked).to_be_none()
+        expect(session.press((0.3, 0.5))).to_be_none()
+
+    def it_picks_nothing_once_a_redo_takes_the_picked_part_away(tmp_path):
+        session = _comets(tmp_path)
+        session.press((0.33, 0.69))
+        session.remove()
+        session.undo()
+        session.press((0.33, 0.69))
+        session.redo()
+        expect(session.picked).to_be_none()
+
     def it_redoes_what_it_undid_until_theres_a_new_edit(tmp_path):
         session = Session(tmp_path)
         session.add("pops", (0.3, 0.5))

@@ -131,11 +131,13 @@ class Session:
         """Back to the design before the last edit."""
         if len(self.history) > 1:
             self.undone.append(self.history.pop())
+            self._still_picked()
 
     def redo(self) -> None:
         """The last edit undone, made again."""
         if self.undone:
             self.history.append(self.undone.pop())
+            self._still_picked()
 
     def save(self) -> list[Path]:
         """Write the design, and draw each level's map from it: the files written."""
@@ -153,6 +155,11 @@ class Session:
             self.history.pop()
         self.history.append(design)
         self.undone.clear()
+
+    def _still_picked(self) -> None:
+        """Nothing picked, if the picked part went with an undo or a redo."""
+        if all(part.name != self.picked for part in self.design.parts):
+            self.picked = None
 
     def _point_near(self, at: Point) -> int | None:
         """The index of the picked part's point nearest a place, if it's within reach."""
