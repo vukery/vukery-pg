@@ -112,12 +112,16 @@ class Session:
 
     def add(self, kind: str, at: Point, level: str = "playfield") -> str:
         """A new part of ``kind`` at a place, named for its kind and picked."""
+        part = self.sketch(kind, at, level)
+        self._edit(replace(self.design, parts=(*self.design.parts, part)))
+        self.picked = part.name
+        return part.name
+
+    def sketch(self, kind: str, at: Point, level: str = "playfield") -> Part:
+        """The part :meth:`add` would add, not added: to show where it would go."""
         name = _unused(self.design, kind)
         shape = moved(NEW[kind](at), 0.0, 0.0, None)            # kept on the table
-        on = name if kind == "ramps" else level
-        self._edit(replace(self.design, parts=(*self.design.parts, Part(name, kind, on, shape))))
-        self.picked = name
-        return name
+        return Part(name, kind, name if kind == "ramps" else level, shape)
 
     def remove(self) -> None:
         """The picked part, taken away."""

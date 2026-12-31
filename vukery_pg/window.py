@@ -5,8 +5,10 @@ and keys turned into edits (:mod:`vukery_pg.session`) and the camera's moves
 - **Drag** a part to move it; a picked wall's, slingshot's, ramp's or gate's point to move just
   that point. **Right-drag** orbits, **shift and right-drag** (or the middle button) pans, and
   the **scroll wheel** zooms.
-- **1 to 9** add a part at the mouse: a wall, a slingshot, a pop bumper, a target, a drop
-  target, a rollover, a spinner, a gate or a ramp. **Delete** removes the picked part.
+- **The palette** along the bottom (or **1 to 9**) chooses a part to add: a wall, a slingshot,
+  a pop bumper, a target, a drop target, a rollover, a spinner, a gate or a ramp. It follows
+  the mouse until a **click** on the playfield places it; **Esc** stops. **Delete** removes
+  the picked part.
 - **⌘Z** undoes, **⇧⌘Z** redoes (Ctrl on Linux). **⌘S** saves the design and draws its maps.
   **P** saves and plays the game in vuk me. **T** looks from straight above. **H** hides
   the help.
@@ -21,11 +23,12 @@ import time
 from pathlib import Path
 from typing import Any
 
-from vukery.table.design import Point
+from vukery.table.design import Design, Point
 
 from vukery_pg.camera import Camera
 from vukery_pg.drawing import Hud, Renderer
 from vukery_pg.geometry import LEVEL
+from vukery_pg.palette import chosen
 from vukery_pg.session import KINDS, Session
 
 TITLE = "vuk playground"
@@ -60,6 +63,7 @@ class Controls:
         self.session, self.game_dir, self.size = session, game_dir, size
         self.camera = Camera()
         self.mouse_at: Point | None = None
+        self.placing: str | None = None
         self.grabbed_level = "playfield"
         self.is_helping = True
         self.said, self.said_at = "", 0.0
@@ -69,9 +73,30 @@ class Controls:
         self.said, self.said_at = words, time.monotonic()
 
     def press(self, x: float, y: float, button: int) -> None:
-        """A part taken: on the highest level with one under the mouse, else the playfield."""
+        """A kind chosen from the palette; the chosen part placed; or a part taken: on the
+        highest level with one under the mouse, else the playfield."""
         if button != LEFT:
             return
+        if kind := chosen(x, y, self.size()[0]):
+            self.choose(kind)
+        elif self.placing:
+            self._place(self.camera.on(x, y, self.size()))
+        else:
+            self._take(x, y)
+
+    def choose(self, kind: str) -> None:
+        """A kind of part chosen to place: shown under the mouse until it's placed."""
+        self.placing = kind
+
+    def shown(self) -> tuple[Design, str | None]:
+        """The design to draw, and its part picked: with the part being placed, if any."""
+        session = self.session
+        if self.placing is None or self.mouse_at is None:
+            return session.design, session.picked
+        part = session.sketch(self.placing, self.mouse_at)
+        return Design(session.design.outline, (*session.design.parts, part)), part.name
+
+    def _take(self, x: float, y: float) -> None:
         for level, height in reversed(self._heights()):
             at = self.camera.on(x, y, self.size(), height)
             if at is not None and (self.session.press(at, level) or level == "playfield"):
@@ -106,7 +131,7 @@ class Controls:
         """A key, by its name (``"1"``, ``"z"``, ``"delete"``); ``is_accel``: with ⌘ (Ctrl
         on Linux) held."""
         if name.isdigit() and name != "0" and not is_accel:
-            self._add(KINDS[int(name) - 1])
+            self.choose(KINDS[int(name) - 1])
         elif is_accel:
             self._accel(name, is_shift)
         else:
@@ -135,7 +160,7 @@ class Controls:
         self.is_helping = not self.is_helping
 
     def _let_go(self) -> None:
-        self.session.picked = None
+        self.session.picked, self.placing = None, None
 
     def save(self) -> None:
         written = self.session.save()
@@ -148,11 +173,11 @@ class Controls:
         subprocess.Popen(command)
         self.say("playing it in vuk me")
 
-    def _add(self, kind: str) -> None:
-        if self.mouse_at is None:
-            self.say("point at the playfield to add a part there")
+    def _place(self, at: Point | None) -> None:
+        if self.placing is None or at is None:
             return
-        self.say(f"added {self.session.add(kind, self.mouse_at)}")
+        self.say(f"added {self.session.add(self.placing, at)}")
+        self.placing = None
 
     def _heights(self) -> list[tuple[str, float]]:
         """Each level, from the bottom up, and how high it is."""
@@ -193,7 +218,7 @@ class _Handlers:
     def on_draw(self) -> None:
         controls = self.controls
         self.window.clear()
-        self.renderer.show(controls.session.design, controls.session.picked)
+        self.renderer.show(*controls.shown())
         self.renderer.draw(self.window, controls.camera)
         self.hud.draw(self.window, controls)
 

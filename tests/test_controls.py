@@ -6,6 +6,7 @@ from pathlib import Path
 from vukery.testing import expect
 
 from vukery_pg.drawing import status
+from vukery_pg.palette import buttons
 from vukery_pg.session import Session
 from vukery_pg.window import LEFT, RIGHT, SHIFT, Controls
 
@@ -68,19 +69,31 @@ def describe_the_mouse():
 
 
 def describe_the_keys():
-    def it_adds_a_part_at_the_mouse(tmp_path):
+    def it_chooses_a_part_and_places_it_where_the_playfield_is_clicked(tmp_path):
         controls = _controls(tmp_path, design=False)
-        controls.hover(*_pixel(controls, (0.5, 0.5)))
         controls.key("3")
+        expect(status(controls)).to_contain("adding a pop bumper: click the playfield")
+        controls.press(*_pixel(controls, (0.5, 0.5)), LEFT)
         pop = controls.session.part("pops_1").shape
         expect((round(pop.at[0], 1), round(pop.at[1], 1))).to_equal((0.5, 0.5))
+        expect(controls.placing).to_be_none()
         expect(status(controls)).to_contain("added pops_1")
 
-    def it_says_where_to_point_to_add_a_part(tmp_path):
+    def it_shows_the_chosen_part_under_the_mouse_before_its_placed(tmp_path):
+        controls = _controls(tmp_path, design=False)
+        controls.key("3")
+        expect(controls.shown()[1]).to_be_none()
+        controls.hover(*_pixel(controls, (0.5, 0.5)))
+        design, picked = controls.shown()
+        expect((picked, len(design.parts))).to_equal(("pops_1", 1))
+        expect(controls.session.design.parts).to_equal(())
+
+    def it_stops_placing_with_escape(tmp_path):
         controls = _controls(tmp_path, design=False)
         controls.key("1")
+        controls.key("escape")
+        controls.press(*_pixel(controls, (0.5, 0.5)), LEFT)
         expect(controls.session.design.parts).to_equal(())
-        expect(controls.said).to_contain("point at the playfield")
 
     def it_removes_undoes_and_redoes(tmp_path):
         controls = _controls(tmp_path)
@@ -93,8 +106,8 @@ def describe_the_keys():
 
     def it_saves_with_the_accelerator(tmp_path):
         controls = _controls(tmp_path, design=False)
-        controls.hover(*_pixel(controls, (0.5, 0.5)))
         controls.key("1")
+        controls.press(*_pixel(controls, (0.5, 0.5)), LEFT)
         controls.key("s", is_accel=True)
         expect((tmp_path / "assets" / "table" / "playfield.png").exists()).to_be(True)
         expect(status(controls)).to_contain("saved design.yaml, drew playfield.png")
@@ -110,3 +123,18 @@ def describe_the_keys():
         controls = _controls(tmp_path)
         controls.session.picked = "s_meteor_1"
         expect(status(controls)).to_equal("s_meteor_1 (drop targets, playfield)   saved")
+
+
+def describe_the_palette():
+    def it_chooses_the_kind_whose_button_is_clicked(tmp_path):
+        controls = _controls(tmp_path, design=False)
+        gate = buttons(SIZE[0])[7]
+        controls.press(gate.x + gate.width / 2, 40, LEFT)
+        expect(controls.placing).to_equal("gates")
+        expect(controls.session.design.parts).to_equal(())
+
+    def it_lays_its_buttons_out_side_by_side_within_the_window(tmp_path):
+        laid = buttons(SIZE[0])
+        expect([b.words for b in laid][:3]).to_equal(["1 wall", "2 slingshot", "3 pop bumper"])
+        expect(laid[-1].x + laid[-1].width <= SIZE[0]).to_be(True)
+        expect(laid[1].x > laid[0].x + laid[0].width).to_be(True)

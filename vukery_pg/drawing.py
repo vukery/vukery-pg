@@ -10,17 +10,19 @@ from vukery.table.design import Design
 
 from vukery_pg.camera import Camera
 from vukery_pg.geometry import Mesh, scene
+from vukery_pg.palette import BOTTOM, HIGH, NAMES, buttons
 
 NEAR, FAR = 0.01, 60.0        # widths: what the camera sees, from and to
 BACKGROUND = (0.08, 0.08, 0.11, 1.0)
 HELP = (
-    "drag: move a part, or a picked wall's point   right-drag: orbit   "
-    "shift+right-drag: pan   scroll: zoom\n"
-    "1 wall  2 slingshot  3 pop  4 target  5 drop target  6 rollover  7 spinner  8 gate  "
-    "9 ramp: added at the mouse   delete: remove it\n"
+    "to add a part: choose it below (or press 1 to 9), and click the playfield where it goes   "
+    "Esc: stop\n"
+    "drag: move a part, or a picked wall's point   delete: remove the picked part   "
+    "right-drag: orbit   shift+right-drag: pan   scroll: zoom\n"
     "⌘Z / ⇧⌘Z: undo / redo   ⌘S: save, and draw the maps   P: save, and play in vuk me   "
     "T: from above   H: this help"
 )
+BUTTON, CHOSEN = (52, 52, 64), (226, 120, 40)    # a button's colour; the chosen one's
 SAYING = 4.0                  # seconds a status message shows
 WINDOW_BLOCK = "uniform WindowBlock { mat4 projection; mat4 view; } window;"
 LIT = f"""#version 330 core
@@ -135,6 +137,7 @@ class Hud:
             **font,
         )
         self.status: Any = pyglet.text.Label("", x=10, y=10, **font)
+        self.palette: Any = _palette(pyglet, font)
 
     def draw(self, window: Any, controls: Any) -> None:
         """Over the table, flat: the help, if it's showing, and the status line."""
@@ -146,7 +149,15 @@ class Hud:
         self.help.y, self.help.width = height - 10, max(200, width - 20)
         self.help.visible = controls.is_helping
         self.status.text = status(controls)
+        self._lay_out(width, controls.placing)
         self.batch.draw()
+
+    def _lay_out(self, width: float, placing: str | None) -> None:
+        """The palette's buttons across the window, the one being placed lit."""
+        for button, (back, words) in zip(buttons(width), self.palette, strict=True):
+            back.x, back.width = button.x, button.width
+            back.color = CHOSEN if button.kind == placing else BUTTON
+            words.x = button.x + button.width / 2
 
 
 def status(controls: Any) -> str:
@@ -154,11 +165,28 @@ def status(controls: Any) -> str:
     import time
 
     session = controls.session
+    if controls.placing:
+        return f"adding a {NAMES[controls.placing]}: click the playfield where it goes (Esc: stop)"
     picked = session.part(session.picked) if session.picked else None
     part = f"{picked.name} ({picked.kind.replace('_', ' ')}, {picked.level})" if picked else ""
     saved = "changed: ⌘S to save" if session.is_changed else "saved"
     said = controls.said if time.monotonic() - controls.said_at < SAYING else ""
     return "   ".join(words for words in (part, saved, said) if words)
+
+
+def _palette(pyglet: Any, font: dict[str, Any]) -> list[tuple[Any, Any]]:
+    """A button for each kind: its background, behind, and its words, laid out as drawn."""
+    behind = pyglet.graphics.Group(order=0)
+    front = pyglet.graphics.Group(order=1)
+    made: list[tuple[Any, Any]] = []
+    for button in buttons(1280):
+        back = pyglet.shapes.Rectangle(0, BOTTOM, 1, HIGH, batch=font["batch"], group=behind)
+        words = pyglet.text.Label(
+            button.words, y=BOTTOM + HIGH / 2, anchor_x="center", anchor_y="center",
+            group=front, **font,
+        )
+        made.append((back, words))
+    return made
 
 
 def _look(window: Any, camera: Camera) -> None:
