@@ -1,54 +1,62 @@
-"""Erasing a stretch of a drawn wall."""
+"""Erasing a stretch of a wall: between its two points either side of a click."""
 
 from vukery.table.design import Design, Outline, Part, Polygon, Strip
 from vukery.testing import expect
 
-from vukery_pg.erasing import along, cut, left, rail_at
+from vukery_pg.erasing import as_rail, left, span_at
+from vukery_pg.pen import RAIL
 
-RAIL = Strip(((0.2, 0.3), (0.6, 0.3), (0.6, 0.5)), 0.012)     # 0.4 across, then 0.4 up
-RING = Strip(((0.2, 0.2), (0.6, 0.2), (0.6, 0.4), (0.2, 0.4), (0.2, 0.2)), 0.012)
+LINE = ((0.2, 0.3), (0.6, 0.3), (0.6, 0.5))
+# a wall drawn before walls were rails: out along one side of LINE, back along the other
+OUTLINED = ((0.2, 0.305), (0.59, 0.305), (0.59, 0.5), (0.61, 0.5), (0.61, 0.295), (0.2, 0.295))
+BLOCK = ((0.7, 0.7), (0.8, 0.7), (0.8, 0.8), (0.7, 0.8))
 
 
-def _rounded(rail):
-    return tuple((round(x, 6), round(y, 6)) for x, y in rail.points)
+def _design(*shapes):
+    parts = tuple(Part(f"walls_{n}", "walls", "playfield", s) for n, s in enumerate(shapes, 1))
+    return Design(Outline(0.02, 0.45), parts)
 
 
-def describe_cutting_a_rail():
-    def it_measures_along_the_line_in_widths():
-        expect(round(along(RAIL, (0.4, 0.31)), 6)).to_equal(0.2)
-        expect(round(along(RAIL, (0.61, 0.4)), 6)).to_equal(0.6)
+def _erased(shape, at):
+    return [piece.points for piece in span_at(_design(shape), at).erased()]
 
-    def it_leaves_the_rail_either_side_of_the_stretch():
-        pieces = cut(RAIL, 0.6, 0.2)
-        expect([_rounded(piece) for piece in pieces]).to_equal([
-            ((0.2, 0.3), (0.4, 0.3)),
-            ((0.6, 0.4), (0.6, 0.5)),
-        ])
 
-    def it_leaves_nothing_where_the_stretch_reaches_an_end():
-        expect([_rounded(piece) for piece in cut(RAIL, 0.0, 0.4)]).to_equal([
-            ((0.6, 0.3), (0.6, 0.5)),
-        ])
+def describe_a_wall_as_a_rail():
+    def it_keeps_a_drawn_wall_as_it_is():
+        expect(as_rail(Strip(LINE, RAIL))).to_equal(Strip(LINE, RAIL))
 
-    def it_opens_a_closed_rail_going_on_round_past_its_first_point():
-        (opened,) = cut(RING, 0.1, 0.3)                            # along its bottom side
-        expect(_rounded(opened)).to_equal(
-            ((0.5, 0.2), (0.6, 0.2), (0.6, 0.4), (0.2, 0.4), (0.2, 0.2), (0.3, 0.2)),
+    def it_finds_the_line_an_old_drawn_walls_outline_was_drawn_round():
+        expect(as_rail(Polygon(OUTLINED))).to_equal(Strip(LINE, 0.02))
+
+    def it_goes_round_any_other_walls_outline():
+        expect(as_rail(Polygon(BLOCK))).to_equal(Strip((*BLOCK, BLOCK[0]), RAIL))
+
+    def it_never_erases_a_slingshot():
+        expect(as_rail(Polygon(BLOCK[:3], 0.0185))).to_be_none()
+
+
+def describe_erasing_a_stretch():
+    def it_erases_only_between_the_two_points_either_side_of_the_click():
+        expect(_erased(Strip(LINE, RAIL), (0.6, 0.4))).to_equal([((0.2, 0.3), (0.6, 0.3))])
+        expect(_erased(Strip((*LINE, (0.3, 0.5)), RAIL), (0.6, 0.4))).to_equal(
+            [((0.2, 0.3), (0.6, 0.3)), ((0.6, 0.5), (0.3, 0.5))],
         )
 
+    def it_erases_a_stretch_of_an_old_drawn_wall_keeping_its_thickness():
+        (rest,) = span_at(_design(Polygon(OUTLINED)), (0.4, 0.3)).erased()
+        expect(rest).to_equal(Strip(LINE[1:], 0.02))
 
-def describe_finding_and_leaving_a_drawn_wall():
-    design = Design(Outline(0.02, 0.45), (
-        Part("walls_1", "walls", "playfield", RAIL),
-        Part("block", "walls", "playfield", Polygon(((0.7, 0.7), (0.8, 0.7), (0.8, 0.8)))),
-    ))
+    def it_opens_a_closed_wall_where_its_clicked():
+        expect(_erased(Polygon(BLOCK), (0.75, 0.7))).to_equal(
+            [((0.8, 0.7), (0.8, 0.8), (0.7, 0.8), (0.7, 0.7))],
+        )
 
-    def it_finds_a_drawn_wall_near_its_line_not_a_solid_one():
-        expect(rail_at(design, (0.4, 0.305)).name).to_equal("walls_1")
-        expect(rail_at(design, (0.78, 0.72))).to_be_none()
-        expect(rail_at(design, (0.4, 0.4))).to_be_none()
+    def it_finds_nothing_away_from_any_wall():
+        expect(span_at(_design(Strip(LINE, RAIL)), (0.4, 0.4))).to_be_none()
 
     def it_keeps_the_first_pieces_name_and_names_the_rest_for_its_kind():
-        names = [part.name for part in left(design, "walls_1", cut(RAIL, 0.1, 0.3)).parts]
-        expect(names).to_equal(["block", "walls_1", "walls_2"])
-        expect([part.name for part in left(design, "walls_1", []).parts]).to_equal(["block"])
+        design = _design(Polygon(BLOCK), Strip(LINE, RAIL))
+        pieces = [Strip(LINE[:2], RAIL), Strip(LINE[1:], RAIL)]
+        names = [part.name for part in left(design, "walls_2", pieces).parts]
+        expect(names).to_equal(["walls_1", "walls_2", "walls_3"])
+        expect([part.name for part in left(design, "walls_2", []).parts]).to_equal(["walls_1"])

@@ -1,7 +1,7 @@
 """The palette: a strip of square buttons down the window's left side, each with its icon
 (:mod:`vukery_pg.icons`): the tools at the top, then the parts, then the info button. A tool
 (M, R, S, O or E) says what a click or a drag does: move a part, rotate it, scale it, smooth its
-corners, or erase a stretch of a drawn wall. A part (1 to 9) is added: a wall or a ramp is
+corners, or erase the stretch of a wall clicked. A part (1 to 9) is added: a wall or a ramp is
 drawn, a point at a time, and the others follow the mouse until a click places them. Over a
 button, its name and key show beside it. Down the right side, the views to choose from
 (:data:`vukery_pg.camera.VIEWS`). Plain Python: where the buttons go, and which one a pixel is

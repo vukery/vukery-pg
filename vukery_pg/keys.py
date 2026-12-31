@@ -1,8 +1,8 @@
 """The keys, by name, as the controls' edits and the camera's moves. Plain Python.
 
 - **M**, **R**, **S**, **O** and **E** choose the tool: dragging a part moves it, rotates it
-  or scales it; brushing over a wall's corners rounds them; two clicks on a drawn wall erase
-  the stretch between.
+  or scales it; brushing over a wall's corners rounds them; a click on a wall erases the
+  stretch between its two points either side.
 - **1 to 9** choose a part to add; **Enter** finishes a wall or a ramp being drawn; **Esc**
   stops adding, and lets go of the picked part. **Delete** removes the picked part, or takes
   back the pen's last point.

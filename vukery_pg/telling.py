@@ -14,13 +14,13 @@ USAGE = {
     "slingshot's posts stay their size.",
     "smooth": "Smooth corners: click, or brush, over a sharp corner of a wall to round it: a "
     "solid wall's corners, a drawn wall's or a ramp's bends. Again to round it more.",
-    "erase": "Erase: click a drawn wall where the stretch to erase starts, then where it "
-    "stops. Solid walls (closed ones) can't be cut.",
+    "erase": "Erase: click a wall between two of its points to erase that stretch (lit "
+    "under the mouse). A closed wall opens there.",
 }
 INFO = """vuk playground
 
 THE PALETTE, down the left: hover a button for its name and key
-    Tools   M move   R rotate   S scale   O smooth corners   E erase a stretch of a drawn wall
+    Tools   M move   R rotate   S scale   O smooth corners   E erase a stretch of a wall
     Parts   1 to 9: a wall or a ramp is drawn a click at a time, then Enter (click a wall's
               first point to close it, solid); the others go where you click.   Esc: stop
 

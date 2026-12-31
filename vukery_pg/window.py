@@ -10,7 +10,7 @@ and keys turned into edits (:mod:`vukery_pg.session`) and the camera's moves
 - **The palette** down the left (or **1 to 9**) chooses a part to add
   (:mod:`vukery_pg.adding`): a wall or a ramp is drawn a point at a time, and finished with
   **Enter**; the others follow the mouse until a **click** places them. **Esc** stops. Its
-  **E** tool erases a stretch of a drawn wall (:mod:`vukery_pg.erasing`), and its **ⓘ** opens
+  **E** tool erases the stretch of a wall clicked (:mod:`vukery_pg.erasing`), and its **ⓘ** opens
   the info panel. **The views** down the right move the camera to where they say.
 - The keys (:mod:`vukery_pg.keys`) remove the picked part, snap or don't, move the camera,
   undo, save and play.
@@ -112,7 +112,6 @@ class Controls:
     def choose(self, kind: str) -> None:
         """A tool (:data:`vukery_pg.handling.MODES`); the info panel (``"info"``); or a kind
         of part to add: a wall or a ramp drawn with the pen, else a part placed with a click."""
-        self.eraser.stop()
         if kind == "info":
             self.info()
         elif kind in MODES:
@@ -191,13 +190,12 @@ class Controls:
         self.is_informing = not self.is_informing
 
     def let_go(self) -> None:
-        """The info panel closed; else nothing picked, being added or being erased."""
+        """The info panel closed; else nothing picked, or being added."""
         if self.is_informing:
             self.is_informing = False
             return
         self.session.picked = None
         self.adding.stop()
-        self.eraser.stop()
 
     def _heights(self) -> list[tuple[str, float]]:
         """Each level, from the bottom up, and how high it is."""

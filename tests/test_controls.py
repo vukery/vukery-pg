@@ -153,7 +153,7 @@ def describe_the_keys():
         controls = _controls(tmp_path)
         expect(usage(controls)).to_contain("Move: drag a part")
         controls.key("e")
-        expect(usage(controls)).to_contain("Erase: click a drawn wall")
+        expect(usage(controls)).to_contain("Erase: click a wall between two of its points")
 
     def it_says_whats_picked_and_whether_its_saved(tmp_path):
         controls = _controls(tmp_path)
@@ -300,29 +300,24 @@ def describe_smoothing_flipping_and_the_clipboard():
 
 
 def describe_erasing():
-    def it_erases_the_stretch_of_a_drawn_wall_between_two_clicks(tmp_path):
+    def it_erases_the_stretch_of_a_wall_under_a_click_lit_before(tmp_path):
         controls = _controls(tmp_path, design=False)
         controls.key("1")
-        for place in ((0.2, 0.3), (0.8, 0.3)):
+        for place in ((0.2, 0.3), (0.5, 0.3), (0.8, 0.3)):
             controls.press(*_pixel(controls, place), LEFT)
         controls.key("enter")
         controls.key("e")
-        controls.press(*_pixel(controls, (0.4, 0.3)), LEFT)
-        expect(status(controls)).to_contain("erasing walls_1 from there")
-        controls.hover(*_pixel(controls, (0.6, 0.3)))
+        controls.hover(*_pixel(controls, (0.4, 0.3)))
         expect(controls.shown()[1]).to_equal("erasing")
-        controls.press(*_pixel(controls, (0.6, 0.3)), LEFT)
-        walls = {p.name: p.shape.points for p in controls.session.design.parts}
-        expect(sorted(walls)).to_equal(["walls_1", "walls_2"])
-        ends = [round(x, 1) for x in (walls["walls_1"][0][0], walls["walls_1"][-1][0])]
-        expect(ends + [round(x, 1) for x, _ in walls["walls_2"]]).to_equal([0.2, 0.4, 0.6, 0.8])
+        controls.press(*_pixel(controls, (0.4, 0.3)), LEFT)
+        expect(status(controls)).to_contain("erased a stretch of walls_1")
+        (wall,) = controls.session.design.parts
+        expect([round(x, 1) for x, _ in wall.shape.points]).to_equal([0.5, 0.8])
         controls.key("z", is_accel=True)
-        expect(len(controls.session.design.parts)).to_equal(1)
+        expect(len(controls.session.part("walls_1").shape.points)).to_equal(3)
 
-    def it_says_a_solid_wall_cant_be_cut(tmp_path):
+    def it_says_where_to_click_away_from_any_wall(tmp_path):
         controls = _controls(tmp_path, design=False)
-        controls.session.add("walls", (0.5, 0.5))
         controls.key("e")
         controls.press(*_pixel(controls, (0.5, 0.5)), LEFT)
-        expect(status(controls)).to_contain("solid walls can't be cut")
-
+        expect(status(controls)).to_contain("click a wall between two of its points")

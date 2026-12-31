@@ -1,66 +1,107 @@
-"""Erasing a stretch of a drawn wall: a click on the wall where the stretch starts, and a
-click where it stops. What's between goes: an open wall is left in two (or one, or none, if
-the stretch reached an end), a closed one opened there. Plain Python.
+"""Erasing a stretch of a wall: a click on a wall erases the stretch between its two points
+either side of the click, and only that, one stretch a click. An open wall is left in two (or
+one, or none, at its ends); a closed one is opened there. Plain Python.
 
-Only a drawn wall, a rail (a ``Strip``), can be cut: a solid wall is an outline, with nothing
-to cut it along. Lengths along a rail are in widths, where the table is two long.
+A wall is erased as a rail (a ``Strip``), a line with a thickness:
+
+- a drawn wall is one already;
+- a wall drawn before walls were rails is an outline round its line, out along one side and
+  back along the other, as thick at both ends: it's its line again, as thick;
+- any other wall (one closed, or placed) is the line round its outline, a rail thick.
+
+A slingshot is never erased. Lengths are in widths, where the table is two long.
 """
 
 import itertools
 import math
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
-from vukery.table.design import Design, Part, Point, Strip
+from vukery.table.design import Design, Part, Point, Polygon, Shape, Strip
 
 from vukery_pg.geometry import place, world
+from vukery_pg.pen import RAIL
 
 if TYPE_CHECKING:
     from vukery_pg.session import Session
 
-SCRAP = 0.005                 # widths: a piece left shorter than this goes too
-REACH = 0.02                  # widths: this near a drawn wall's line, a click is on it
+REACH = 0.02                  # widths: this near a wall's line, a click is on it
+THICKEST = 0.05               # widths: an outline thicker than this was never drawn round a line
+EVEN = 0.001                  # widths: an outline's ends as thick as each other, to this
 
 Spot = tuple[float, float]
 
 
+@dataclass(frozen=True)
+class Span:
+    """A stretch of a wall: the wall, as a rail, and the index of the point it starts at."""
+
+    part: Part
+    rail: Strip
+    index: int
+
+    @property
+    def stretch(self) -> Strip:
+        """The stretch alone, as a rail."""
+        return Strip(self.rail.points[self.index:self.index + 2], self.rail.width)
+
+    def erased(self) -> list[Strip]:
+        """What's left of the wall: either side of the stretch (a piece needs two points);
+        or, round a closed one, the rest of it, opened."""
+        points, index = self.rail.points, self.index
+        if points[0] == points[-1]:
+            pieces = [points[index + 1:] + points[1:index + 1]]
+        else:
+            pieces = [points[:index + 1], points[index + 1:]]
+        return [Strip(piece, self.rail.width) for piece in pieces if len(piece) >= 2]
+
+
 class Eraser:
-    """The erase tool's two clicks: where, on which drawn wall, the stretch starts; then where
-    it stops, and it's gone."""
+    """The erase tool: a click erases the stretch of a wall under it."""
 
     def __init__(self, session: Session):
         self.session = session
-        self.start: tuple[str, float] | None = None     # the wall's name, and how far along
 
     def click(self, at: Point, level: str = "playfield") -> str:
-        """A click at a place on a level: the stretch started, or erased. What happened."""
-        rail = rail_at(self.session.design, at, level)
-        if rail is None or not isinstance(rail.shape, Strip):
-            self.start = None
-            return "click a drawn wall where the stretch to erase starts (solid walls can't be cut)"
-        gone = along(rail.shape, at)
-        if self.start is None or self.start[0] != rail.name:
-            self.start = (rail.name, gone)
-            return f"erasing {rail.name} from there: click where the stretch stops"
-        return self._erase(rail.name, cut(rail.shape, self.start[1], gone))
+        """A click at a place on a level: the stretch there erased. What happened."""
+        span = span_at(self.session.design, at, level)
+        if span is None:
+            return "click a wall between two of its points to erase that stretch"
+        self.session.change(left(self.session.design, span.part.name, span.erased()))
+        return f"erased a stretch of {span.part.name}"
 
-    def _erase(self, name: str, pieces: list[Strip]) -> str:
-        self.session.change(left(self.session.design, name, pieces))
-        self.start = None
-        return f"erased a stretch of {name}"
-
-    def sketched(self, at: Point | None) -> Part | None:
-        """The stretch that would go, to the mouse at ``at``: shown over the wall."""
-        if self.start is None or at is None:
+    def sketched(self, at: Point | None, level: str = "playfield") -> Part | None:
+        """The stretch a click at ``at`` would erase, erasing: shown over the wall, a little
+        thicker."""
+        is_erasing = self.session.mode == "erase"
+        span = span_at(self.session.design, at, level) if is_erasing and at else None
+        if span is None:
             return None
-        rail = self.session.part(self.start[0])
-        if not isinstance(rail.shape, Strip):
-            return None
-        stretch = piece(rail.shape, self.start[1], along(rail.shape, at))
-        return replace(rail, name="erasing", shape=replace(stretch, width=stretch.width * 1.8))
+        stretch = span.stretch
+        return replace(span.part, name="erasing", shape=replace(stretch, width=stretch.width * 1.8))
 
-    def stop(self) -> None:
-        self.start = None
+
+def span_at(design: Design, at: Point, level: str = "playfield") -> Span | None:
+    """The stretch of a wall on a level whose line passes nearest a place, if one's near."""
+    spans = [
+        _nearest_span(part, rail, at)
+        for part in design.parts
+        if part.kind == "walls" and part.level == level and (rail := as_rail(part.shape))
+    ]
+    off, span = min(spans, key=lambda pair: pair[0], default=(math.inf, None))
+    return span if off <= REACH else None
+
+
+def as_rail(shape: Shape) -> Strip | None:
+    """A wall as a rail: a drawn wall as it is, an outline drawn round a line as that line,
+    any other outline as the line round it. None for any other shape."""
+    match shape:
+        case Strip():
+            return shape
+        case Polygon(points, posts=None):
+            return _unrailed(points) or Strip((*points, points[0]), RAIL)
+        case _:
+            return None
 
 
 def left(design: Design, name: str, pieces: list[Strip]) -> Design:
@@ -77,83 +118,32 @@ def left(design: Design, name: str, pieces: list[Strip]) -> Design:
     return design
 
 
-def rail_at(design: Design, at: Point, level: str = "playfield") -> Part | None:
-    """The drawn wall on a level whose line passes nearest a place, if one's near enough."""
-    near = [
-        (_off(part.shape, at) - part.shape.width / 2, part)
-        for part in design.parts
-        if part.kind == "walls" and part.level == level and isinstance(part.shape, Strip)
-    ]
-    off, nearest = min(near, key=lambda pair: pair[0], default=(math.inf, None))
-    return nearest if off <= REACH else None
+def _nearest_span(part: Part, rail: Strip, at: Point) -> tuple[float, Span]:
+    """How far a place is from the edge of a rail's nearest stretch, and that stretch."""
+    spot, spots = world(at), [world(point) for point in rail.points]
+    offs = [_off(a, b, spot) for a, b in itertools.pairwise(spots)]
+    index = min(range(len(offs)), key=offs.__getitem__)
+    return offs[index] - rail.width / 2, Span(part, rail, index)
 
 
-def along(rail: Strip, at: Point) -> float:
-    """How far along a rail, in widths, its line passes nearest a place."""
-    spot, lengths = world(at), _lengths(rail.points)
-    found = (_nearest(a, b, spot) for a, b in itertools.pairwise(_spots(rail.points)))
-    return min(
-        ((off, lengths[index] + gone) for index, (off, gone) in enumerate(found)),
-        key=lambda pair: pair[0],
-    )[1]
+def _unrailed(points: tuple[Point, ...]) -> Strip | None:
+    """The line an outline was drawn round, out along one side of it and back along the
+    other: None, if it wasn't (its ends not as thick as each other, or too thick)."""
+    if len(points) < 4 or len(points) % 2:
+        return None
+    spots = [world(point) for point in points]
+    pairs = list(zip(spots[: len(spots) // 2], reversed(spots), strict=False))
+    first, last = (math.dist(*pairs[0]), math.dist(*pairs[-1]))
+    if abs(first - last) > EVEN or first > THICKEST:
+        return None
+    line = tuple(place((a[0] + b[0]) / 2, (a[1] + b[1]) / 2) for a, b in pairs)
+    return Strip(tuple((round(x, 6), round(y, 6)) for x, y in line), round(first, 4))
 
 
-def piece(rail: Strip, start: float, end: float) -> Strip:
-    """The stretch of a rail from ``start`` to ``end``, widths along it."""
-    spots, lengths = _spots(rail.points), _lengths(rail.points)
-    low, high = sorted((start, end))
-    inside = [spot for spot, length in zip(spots, lengths, strict=True) if low < length < high]
-    ends = (_spot_at(spots, lengths, low), *inside, _spot_at(spots, lengths, high))
-    return Strip(tuple(place(*spot) for spot in ends), rail.width)
-
-
-def cut(rail: Strip, start: float, end: float) -> list[Strip]:
-    """What's left of a rail with the stretch from ``start`` to ``end`` gone: a closed rail
-    (its ends together) opened, the rest of it going on round past its first point."""
-    low, high = sorted((start, end))
-    total = _lengths(rail.points)[-1]
-    if rail.points[0] == rail.points[-1]:
-        round_ = piece(rail, high, total).points + piece(rail, 0.0, low).points[1:]
-        pieces = [Strip(round_, rail.width)]
-    else:
-        pieces = [piece(rail, 0.0, low), piece(rail, high, total)]
-    return [kept for kept in pieces if _length(kept.points) >= SCRAP]
-
-
-def _off(rail: Strip, at: Point) -> float:
-    spot = world(at)
-    return min(_nearest(a, b, spot)[0] for a, b in itertools.pairwise(_spots(rail.points)))
-
-
-def _nearest(a: Spot, b: Spot, spot: Spot) -> tuple[float, float]:
-    """How far a spot is from the line from ``a`` to ``b``, and how far along it is nearest."""
+def _off(a: Spot, b: Spot, spot: Spot) -> float:
+    """How far a spot is from the line from ``a`` to ``b``."""
     dx, dy = b[0] - a[0], b[1] - a[1]
-    size = math.hypot(dx, dy)
-    gone = 0.0 if size == 0 else ((spot[0] - a[0]) * dx + (spot[1] - a[1]) * dy) / size
-    gone = min(size, max(0.0, gone))
-    ux, uy = (dx / size, dy / size) if size else (0.0, 0.0)
-    return math.dist(spot, (a[0] + ux * gone, a[1] + uy * gone)), gone
-
-
-def _spot_at(spots: list[Spot], lengths: list[float], at: float) -> Spot:
-    """The spot ``at`` widths along the line through ``spots``."""
-    for (a, b), (from_, to) in zip(itertools.pairwise(spots), itertools.pairwise(lengths)):
-        if at <= to or to == lengths[-1]:
-            share = 0.0 if to == from_ else (at - from_) / (to - from_)
-            return a[0] + (b[0] - a[0]) * share, a[1] + (b[1] - a[1]) * share
-    return spots[-1]
-
-
-def _spots(points: tuple[Point, ...]) -> list[Spot]:
-    return [world(point) for point in points]
-
-
-def _lengths(points: tuple[Point, ...]) -> list[float]:
-    """How far along the line each point is."""
-    return list(itertools.accumulate(
-        (math.dist(a, b) for a, b in itertools.pairwise(_spots(points))), initial=0.0,
-    ))
-
-
-def _length(points: tuple[Point, ...]) -> float:
-    return _lengths(points)[-1]
+    size = dx * dx + dy * dy
+    share = 0.0 if size == 0 else ((spot[0] - a[0]) * dx + (spot[1] - a[1]) * dy) / size
+    share = min(1.0, max(0.0, share))
+    return math.dist(spot, (a[0] + dx * share, a[1] + dy * share))

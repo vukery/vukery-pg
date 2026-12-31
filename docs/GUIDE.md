@@ -25,7 +25,7 @@ Run it from a game: `uv run vuk playground`.
 | Rotate | R | Drag a part round its middle, 5° at a time while snapping. |
 | Scale | S | Drag away from a part's middle to grow it, toward it to shrink it. |
 | Smooth corners | O | Click, or brush, over a sharp corner of a wall to round it, 0.03 widths round. Again to round it more. |
-| Erase | E | Click a drawn wall where the stretch to erase starts, then where it stops. The stretch between goes. |
+| Erase | E | Click a wall between two of its points: that stretch goes, and only that. |
 
 ### Smoothing
 
@@ -40,10 +40,16 @@ its rubber already wraps round its posts.
 
 ### Erasing
 
-Only **drawn walls** can be erased: walls drawn with the pen and finished with Enter, which are
-a line with a thickness. Erasing an open wall leaves two pieces (or one, if the stretch reaches
-an end); erasing a closed loop opens it. While erasing, the stretch that would go is lit as the
-mouse moves. Undo puts it back.
+Choose **E**, and the stretch of wall under the mouse, between two of its points, is lit. Click
+and it goes, and only it: one stretch a click. Undo puts it back.
+
+- **An open wall** is left in two pieces, or one if the stretch was at an end. The first keeps
+  the wall's name; the other gets the next free one (`walls_2`…).
+- **A closed wall** (one you closed, or placed) opens where it's clicked, and becomes a line
+  round where its outline was, 0.012 thick.
+- **A wall drawn before walls were lines** (saved as an outline round its line) is its line
+  again, as thick as it was, and loses the stretch clicked.
+- A slingshot is never erased.
 
 ## Parts
 
