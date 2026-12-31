@@ -13,6 +13,7 @@ from vukery_pg.geometry import Mesh, scene
 from vukery_pg.infobox import Infobox
 from vukery_pg.palette import VIEW_WIDE, WIDE
 from vukery_pg.telling import usage
+from vukery_pg.things import Things, things
 from vukery_pg.toolbox import Toolbox
 from vukery_pg.viewbox import Viewbox
 
@@ -82,7 +83,12 @@ CORNERS = (0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1)
 
 
 class Renderer:
-    """Draws the playfield's picture, and the design's parts over it."""
+    """Draws the playfield's picture, the design's parts over it, and the game's things."""
+
+    parts: Any                # the parts' triangles, as pyglet has them: None, with none
+    things: Any               # and the game's flippers, circles and balls'
+    shown: tuple[Design, str | None] | None
+    seen: Things | None
 
     def __init__(self, game_dir: Path):
         import pyglet
@@ -93,8 +99,7 @@ class Renderer:
         self.floor: Any = ShaderProgram(*floor)
         self.picture: Any = _picture(pyglet, artwork(game_dir, "playfield")[0])
         self.ground: Any = _ground(self.floor)
-        self.parts: Any = None
-        self.shown: tuple[Design, str | None] | None = None
+        self.parts = self.things = self.shown = self.seen = None
         pyglet.gl.glClearColor(*BACKGROUND)
 
     def show(self, design: Design, picked: str | None) -> None:
@@ -107,6 +112,16 @@ class Renderer:
         self.parts = _vertices(self.lit, mesh) if mesh.count else None
         self.shown = (design, picked)
 
+    def show_things(self, seen: Things) -> None:
+        """The game's flippers, ball start and drain, and the balls: built again as they move."""
+        if self.seen == seen:
+            return
+        if self.things is not None:
+            self.things.delete()
+        mesh = things(seen)
+        self.things = _vertices(self.lit, mesh) if mesh.count else None
+        self.seen = seen
+
     def draw(self, window: Any, camera: Camera, grid: float | None) -> None:
         """The floor, with the grid if there's one, and the parts, as the camera sees them."""
         from pyglet import gl
@@ -114,11 +129,10 @@ class Renderer:
         _look(window, camera)
         self.floor.use()
         self.floor["spacing"] = grid or 0.0
-        gl.glEnable(gl.GL_DEPTH_TEST)
-        gl.glEnable(gl.GL_BLEND)
-        gl.glBlendFunc(gl.GL_SRC_ALPHA, gl.GL_ONE_MINUS_SRC_ALPHA)
+        _blended(gl)
         self._draw(self.floor, self.ground, self.picture)
         self._draw(self.lit, self.parts)
+        self._draw(self.lit, self.things)
         gl.glDisable(gl.GL_DEPTH_TEST)
 
     def _draw(self, program: Any, vertices: Any, picture: Any = None) -> None:
@@ -161,7 +175,8 @@ class Hud:
         self._bands(*size)
         lit = {controls.adding.kind, controls.session.mode}
         self.toolbox.draw(size[1], lit, controls.pointer)
-        self.viewbox.draw(size, controls.camera.seen, controls.pointer)
+        lit_views = {controls.camera.seen, "plunge" if controls.game.is_playing else None}
+        self.viewbox.draw(size, lit_views, controls.pointer)
         self.infobox.draw(size, controls.is_informing)
         self.batch.draw()
 
@@ -214,6 +229,13 @@ def described(part: Part) -> str:
             return f"{named}  at {x:.3f}, {y:.3f}  radius {radius:.3f}"
         case _:
             return named
+
+
+def _blended(gl: Any) -> None:
+    """Depth tested, and see-through colours blended."""
+    gl.glEnable(gl.GL_DEPTH_TEST)
+    gl.glEnable(gl.GL_BLEND)
+    gl.glBlendFunc(gl.GL_SRC_ALPHA, gl.GL_ONE_MINUS_SRC_ALPHA)
 
 
 def _look(window: Any, camera: Camera) -> None:

@@ -53,7 +53,7 @@ and it goes, and only it: one stretch a click. Undo puts it back.
 
 ## Parts
 
-Keys 1 to 9: Wall, Slingshot, Pop bumper, Target, Drop target, Rollover, Spinner, Gate, Ramp.
+Keys 1 to 9 (the game's Flipper, Ball start and Drain are below them, mouse only): Wall, Slingshot, Pop bumper, Target, Drop target, Rollover, Spinner, Gate, Ramp.
 
 - **Walls and ramps are drawn.** Click to put down each point, then **Enter** to finish. Delete
   takes back the last point; Esc throws the drawing away. A point lands on a nearby corner of
@@ -67,6 +67,38 @@ Keys 1 to 9: Wall, Slingshot, Pop bumper, Target, Drop target, Rollover, Spinner
   follows. Scaling moves the posts apart and keeps them their size. Its kicking face runs from
   its first post to its last.
 
+## The game's flippers, ball start and drain
+
+At the foot of the palette: **Flipper**, **Ball start** and **Drain**. They aren't in the
+design: they're the game's own `table:` section, the one vuk me plays from and its F3 saves
+(`config/environments/development.yaml`). Set them here or in vuk me, and they're set in both.
+
+- **A flipper** is put down where you click: the machine's next flipper not placed yet (left of
+  the middle, it rests pointing right and down; right of it, left and down), or, once they all
+  are, one more that follows the machine's flipper on that side. Drag it to move it, turn it in
+  Rotate, lengthen it in Scale; Delete takes it away.
+- **The ball start** is the shooter lane's ball (the game's mechanical-eject device): click to
+  move it there.
+- **The drain** is the trough's mouth (the device tagged trough or drain): click to move it;
+  scale it to make it bigger or smaller.
+- They need the game's config (`config/`): without one, they say so.
+- ⌘S saves them with the design. Undo doesn't cover them yet.
+
+## Playing
+
+The table can be played as vuk me plays it, from the design as it is now (saved or not), with
+no game running: every flipper's on and every slingshot and pop bumper kicks.
+
+- **Space**: hold to pull the plunger back (all the way in 0.6 seconds), let go to plunge. A
+  ball's put at the ball start first, if there's none there. **Plunge**, down the right,
+  plunges all the way.
+- **The game's flipper keys** flip (Z and / in COMBAT), from its `keyboard:` config; left and
+  right shift, if it gives the flippers none.
+- A ball into the drain goes, and the status says "drained"; into another device's mouth, it
+  says which.
+- **Esc** or **Stop** stops playing. Plunging with no ball on the table plays the design as it
+  is then, so edits show at the next plunge.
+
 ## Editing
 
 | Keys | |
@@ -76,7 +108,7 @@ Keys 1 to 9: Wall, Slingshot, Pop bumper, Target, Drop target, Rollover, Spinner
 | ⇧H ⇧V | Flip the picked part left for right, top for bottom |
 | ⌘Z ⇧⌘Z | Undo, redo |
 | G | Snap to the grid (0.005 widths), or not |
-| Esc | Close the info panel; stop adding or erasing, and let go of the pick |
+| Esc | Close the info panel; stop playing; stop adding, and let go of the pick |
 
 (Ctrl in place of ⌘ on Linux.)
 

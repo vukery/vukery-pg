@@ -23,14 +23,14 @@ class Viewbox:
         self.labels: list[Any] = []
         self.size: tuple[float, float] | None = None
 
-    def draw(self, size: tuple[float, float], seen: str | None, pointer: tuple[float, float]):
-        """The strip in a window ``size`` (points), the view ``seen`` lit, the one under
-        ``pointer`` brighter."""
+    def draw(self, size: tuple[float, float], lit: set[str | None], pointer: tuple[float, float]):
+        """The strip in a window ``size`` (points), the ``lit`` buttons lit (the view the
+        camera's at, and the plunger's while it's played), the one under ``pointer`` brighter."""
         if size != self.size:
             self._lay_out(size)
         for button, back in zip(view_buttons(*size), self.backs, strict=True):
             is_over = button.is_under(*pointer)
-            back.color = CHOSEN if button.kind == seen else OVER if is_over else BUTTON
+            back.color = CHOSEN if button.kind in lit else OVER if is_over else BUTTON
 
     def _lay_out(self, size: tuple[float, float]) -> None:
         import pyglet

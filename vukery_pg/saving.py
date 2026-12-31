@@ -14,6 +14,8 @@ def save(controls: Controls) -> None:
     written = controls.session.save()
     kept = ", ".join(path.name for path in controls.session.kept)
     drew = f"saved {written[0].name}, drew {', '.join(p.name for p in written[1:])}"
+    table = controls.game.save(controls.game_dir)
+    drew += f", and the flippers, ball start and drain in {table.name}" if table else ""
     controls.say(f"{drew} (the maps there before kept as {kept})" if kept else drew)
 
 

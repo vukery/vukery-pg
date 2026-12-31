@@ -10,6 +10,8 @@
   front, **T** from straight above.
 - **⌘C**, **⌘X** and **⌘V** copy, cut and paste the picked part, pasted where the mouse is.
   **⇧H** flips it left for right, **⇧V** top for bottom.
+- **Space** pulls the plunger back, and letting go plunges a ball from the ball start; the
+  game's flipper keys (**Z** and **/**, say) flip, as in vuk me. **Esc** stops playing.
 - **⌘Z** undoes, **⇧⌘Z** redoes (Ctrl on Linux); **⌘S** saves; **P** saves and plays.
   **I** opens the info panel (and Esc, or a click, closes it).
 """
@@ -44,8 +46,8 @@ PLAIN: dict[str, Action] = {
     "s": lambda c: c.choose("scale"),
     "o": lambda c: c.choose("smooth"),
     "e": lambda c: c.choose("erase"),
-    "enter": lambda c: c.finish(),
-    "delete": lambda c: c.delete(),
+    "enter": lambda c: _finish(c),
+    "delete": lambda c: _delete(c),
     "g": lambda c: _snap(c),
     "left": lambda c: c.camera.orbit(-ARROW, 0.0),
     "right": lambda c: c.camera.orbit(ARROW, 0.0),
@@ -62,6 +64,8 @@ PLAIN: dict[str, Action] = {
 def pressed(controls: Controls, name: str, is_accel: bool, is_shift: bool) -> None:
     """A key, by its name (``"1"``, ``"z"``, ``"delete"``), with ⌘ (Ctrl on Linux) or shift
     held, or not."""
+    if not is_accel and _played(controls, name):
+        return
     if name.isdigit() and name != "0" and not is_accel:
         controls.choose(KINDS[int(name) - 1])
         return
@@ -78,3 +82,23 @@ def _snap(controls: Controls) -> None:
     session = controls.session
     session.grid = None if session.grid else GRID
     controls.say("snapping to the grid" if session.grid else "not snapping")
+
+
+def _played(controls: Controls, name: str) -> bool:
+    """Was it the plunger's key, or a flipper's? (Then the table's played.)"""
+    said = controls.game.key(name, True, controls.session.design)
+    if said is not None:
+        controls.say(said)
+    return said is not None
+
+
+def _finish(controls: Controls) -> None:
+    """The wall or the ramp being drawn, added: if it's a line yet."""
+    name = controls.adding.finish()
+    controls.say(f"added {name}" if name else "put down two points or more, then Enter")
+
+
+def _delete(controls: Controls) -> None:
+    """The pen's last point taken back, drawing; else the picked flipper or part removed."""
+    if not controls.adding.back() and not controls.game.fixturing.delete():
+        controls.session.remove()

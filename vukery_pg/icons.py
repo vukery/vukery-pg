@@ -69,6 +69,21 @@ INFO = (
     Mark("circle", (0.5, 0.7, 0.06), LIGHT),
     Mark("line", (0.5, 0.25, 0.5, 0.56), LIGHT, 0.1),
 )
+FLIPPERS = (
+    Mark("polygon", (0.12, 0.62, 0.22, 0.74, 0.88, 0.36, 0.84, 0.28), LIGHT),
+    Mark("circle", (0.2, 0.66, 0.12), LIGHT),
+    Mark("circle", (0.2, 0.66, 0.04), WALL),
+)
+BALL_START = (
+    Mark("circle", (0.5, 0.3, 0.16), (60, 220, 120)),
+    Mark("line", (0.5, 0.5, 0.5, 0.9), LIGHT, 0.08),
+    Mark("polygon", (0.36, 0.76, 0.64, 0.76, 0.5, 0.94), LIGHT),
+)
+DRAIN = (
+    Mark("arc", (0.5, 0.45, 0.32, 0.0, 360.0), RED, 0.1),
+    Mark("circle", (0.5, 0.45, 0.12), (200, 200, 210)),
+    Mark("line", (0.5, 0.95, 0.5, 0.66), LIGHT, 0.06),
+)
 WALLS = (
     Mark("line", (0.2, 0.12, 0.2, 0.72), WALL, 0.16),
     Mark("line", (0.2, 0.72, 0.85, 0.88), WALL, 0.16),
@@ -123,6 +138,9 @@ ICONS: dict[str, tuple[Mark, ...]] = {
     "smooth": SMOOTH,
     "erase": ERASE,
     "info": INFO,
+    "flippers": FLIPPERS,
+    "ball_start": BALL_START,
+    "drain": DRAIN,
     "walls": WALLS,
     "slingshots": SLINGSHOTS,
     "pops": POPS,

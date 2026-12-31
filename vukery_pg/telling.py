@@ -29,6 +29,13 @@ EDITING
     ⌘C  ⌘X  ⌘V   copy, cut, paste at the mouse        ⇧H  ⇧V   flip across, top for bottom
     ⌘Z  ⇧⌘Z   undo, redo        G   snap to the grid, or not
 
+THE GAME'S OWN, at the palette's foot: Flipper, Ball start, Drain
+    Shared with vuk me (its F3): set here or there, it's set in both.  Drag, turn, scale as parts.
+
+PLAYING
+    Space: hold to pull the plunger back, let go to plunge (or the Plunge button, down the right)
+    The game's flipper keys flip, as in vuk me.   Esc: stop
+
 THE CAMERA
     The views down the right: Front, Player (low), Top, Left, Right, Back.   F front, T top
     Drag the table: orbit    shift-drag or middle-drag: pan    scroll: zoom    arrows: orbit
@@ -43,7 +50,15 @@ Click anywhere, or Esc, to close."""
 
 
 def usage(controls: Any) -> str:
-    """How to use what's chosen: the part being added, or the tool."""
+    """How to use what's chosen: the table being played, a fixture or a part being added, or
+    the tool."""
+    game = controls.game
+    if game.is_playing:
+        keys = " and ".join(key.upper() if len(key) == 1 else key for key in game.flip_keys)
+        return (f"Playing: hold Space to pull the plunger back, and let go to plunge.   {keys}: "
+                "the flippers.   Esc: stop")
+    if placing := game.fixturing.placing:
+        return f"Adding a {NAMES[placing].lower()}: click the playfield where it goes.   Esc: stop"
     return _adding(controls) or USAGE[controls.session.mode]
 
 

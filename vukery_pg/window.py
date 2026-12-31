@@ -30,16 +30,19 @@ from vukery_pg.camera import Camera
 from vukery_pg.clipboard import Clipboard
 from vukery_pg.drawing import Hud, Renderer
 from vukery_pg.erasing import Eraser
+from vukery_pg.fixtures import FIXTURES
+from vukery_pg.game import Game
 from vukery_pg.geometry import LEVEL
 from vukery_pg.handling import MODES
 from vukery_pg.keys import pressed
-from vukery_pg.palette import chosen, viewed
+from vukery_pg.overlay import pressed_over
 from vukery_pg.session import Session
 
 TITLE = "vuk playground"
 LEFT, MIDDLE, RIGHT = 1, 2, 4  # pyglet's mouse buttons
 SHIFT = 1                     # pyglet's shift key, among the modifiers
 ORBIT = 0.3                   # degrees a pixel dragged
+TICKS = 120                   # times a second the table's played on, while it's played
 CLOSE_AGAIN = 3.0             # seconds: closing again this soon, with changes, loses them
 
 
@@ -60,6 +63,10 @@ def attach(window: Any, game_dir: Path) -> None:
     controls.scale = getattr(window, "scale", 1.0)
     window.handlers = _Handlers(window, controls, Renderer(game_dir), Hud())
     window.push_handlers(window.handlers)
+    import pyglet
+
+    clock: Any = pyglet.clock
+    clock.schedule_interval(window.handlers.tick, 1 / TICKS)
 
 
 class Controls:
@@ -68,9 +75,9 @@ class Controls:
     def __init__(self, session: Session, game_dir: Path, size: Any):
         self.session, self.game_dir, self.size = session, game_dir, size
         self.camera = Camera()
-        self.adding = Adding(session)
-        self.clipboard = Clipboard(session)
+        self.adding, self.clipboard = Adding(session), Clipboard(session)
         self.eraser = Eraser(session)
+        self.game = Game.load(game_dir)
         self.mouse_at: Point | None = None
         self.pointer: tuple[float, float] = (0.0, 0.0)    # in points, as the palette's laid out
         self.scale, self.grabbed_level = 1.0, "playfield"  # scale: pixels a point (Retina: 2)
@@ -85,40 +92,36 @@ class Controls:
         """A mode or a part chosen from the palette; the part being added placed, or the pen's
         point put down; or a part taken: on the highest level with one under the mouse, else
         the playfield."""
-        if button != LEFT or self._chose(x / self.scale, y / self.scale):
+        if button != LEFT or pressed_over(self, (x / self.scale, y / self.scale)):
             return
-        if self.adding.kind:
-            at = self.camera.on(x, y, self.size())
-            self._added(self.adding.click(at) if at else None)
+        if self.game.fixturing.placing or self.adding.kind:
+            self._put(self.camera.on(x, y, self.size()))
         elif self.session.mode in ("smooth", "erase"):
             self._on_walls(x, y)
         else:
             self._take(x, y)
 
-    def _chose(self, x: float, y: float) -> bool:
-        """Was the press, at ``x``, ``y`` in points, on what's over the table: the info panel
-        (closed, wherever it was), a view, or the palette?"""
-        width, height = self.size()
-        if self.is_informing:
-            self.is_informing = False
-        elif view := viewed(x, y, (width / self.scale, height / self.scale)):
-            self.camera.view(view)
-        elif kind := chosen(x, y, height / self.scale):
-            self.choose(kind)
-        else:
-            return False
-        return True
-
     def choose(self, kind: str) -> None:
         """A tool (:data:`vukery_pg.handling.MODES`); the info panel (``"info"``); or a kind
         of part to add: a wall or a ramp drawn with the pen, else a part placed with a click."""
+        self.game.fixturing.placing = None
         if kind == "info":
             self.info()
+        elif kind in FIXTURES:
+            self.adding.stop()
+            self.say(self.game.fixturing.choose(kind))
         elif kind in MODES:
             self.session.mode = kind
             self.adding.stop()
         else:
             self.adding.start(kind)
+
+    def _put(self, at: Point | None) -> None:
+        """The flipper, ball start or drain, or the part, being added: put down at a place."""
+        if at and self.game.fixturing.placing:
+            self.say(self.game.fixturing.click(at))
+        elif at and (added := self.adding.click(at)):
+            self.say(f"added {added}")
 
     def shown(self) -> tuple[Design, str | None]:
         """The design to draw, and its part picked: with the part being added, if any."""
@@ -127,20 +130,6 @@ class Controls:
         if part is None:
             return design, self.session.picked
         return Design(design.outline, (*design.parts, part)), part.name
-
-    def finish(self) -> None:
-        """The wall or the ramp being drawn, added: if it's a line yet."""
-        name = self.adding.finish()
-        self.say(f"added {name}" if name else "put down two points or more, then Enter")
-
-    def delete(self) -> None:
-        """The pen's last point taken back, drawing; else the picked part removed."""
-        if not self.adding.back():
-            self.session.remove()
-
-    def _added(self, name: str | None) -> None:
-        if name:
-            self.say(f"added {name}")
 
     def _on_walls(self, x: float, y: float) -> None:
         """The sharp corners under the mouse rounded, smoothing: on the highest level with
@@ -155,6 +144,11 @@ class Controls:
                 return
 
     def _take(self, x: float, y: float) -> None:
+        """A fixture taken, if one's under the mouse; else the part there, if any."""
+        at = self.camera.on(x, y, self.size())
+        if at and self.game.fixturing.press(at):
+            self.session.picked = None
+            return
         for level, height in reversed(self._heights()):
             at = self.camera.on(x, y, self.size(), height)
             if at is not None and (self.session.press(at, level) or level == "playfield"):
@@ -165,15 +159,17 @@ class Controls:
         """The mouse dragged ``moved`` pixels, with ``held`` its buttons and modifiers: the
         left button moves what's taken, or smooths (brushing); else, and with the other
         buttons, the camera."""
+        self.hover(x, y)
         if held[0] & LEFT and self.session.mode == "smooth":
             self._on_walls(x, y)
+        elif held[0] & LEFT and self.game.fixturing.taken and self.mouse_at:
+            self.game.fixturing.drag(self.mouse_at, self.session.mode)
         elif held[0] & LEFT and self.session.grab is not None:
             height = dict(self._heights())[self.grabbed_level]
             if at := self.camera.on(x, y, self.size(), height):
                 self.session.drag(at)
         else:
             _turned(self.camera, (moved, held), self.size()[1])
-        self.hover(x, y)
 
     def hover(self, x: float, y: float) -> None:
         """Where the mouse is over the playfield: where a part's added."""
@@ -185,16 +181,22 @@ class Controls:
         on Linux) held. See :mod:`vukery_pg.keys`."""
         pressed(self, name, is_accel, is_shift)
 
+    def key_up(self, name: str) -> None:
+        """A key let go: the plunger's, or a flipper's."""
+        if (said := self.game.key(name, False, self.session.design)) is not None:
+            self.say(said)
+
     def info(self) -> None:
         """The info panel opened, or closed."""
         self.is_informing = not self.is_informing
 
     def let_go(self) -> None:
-        """The info panel closed; else nothing picked, or being added."""
-        if self.is_informing:
+        """The info panel closed; else the playing stopped; else nothing picked, or being
+        added."""
+        if self.is_informing or self.game.stop():
             self.is_informing = False
             return
-        self.session.picked = None
+        self.session.picked = self.game.fixturing.picked = self.game.fixturing.placing = None
         self.adding.stop()
 
     def _heights(self) -> list[tuple[str, float]]:
@@ -230,6 +232,7 @@ class _Handlers:
 
     def on_mouse_release(self, x: int, y: int, button: int, modifiers: int) -> None:
         self.controls.session.release()
+        self.controls.game.fixturing.let_go()
 
     def on_mouse_motion(self, x: int, y: int, dx: int, dy: int) -> None:
         self.controls.hover(x, y)
@@ -244,10 +247,19 @@ class _Handlers:
         self.controls.key(name, bool(modifiers & key.MOD_ACCEL), bool(modifiers & SHIFT))
         return True                   # Escape too: it never closes the window
 
+    def on_key_release(self, symbol: int, modifiers: int) -> None:
+        self.controls.key_up(self.names.get(symbol, ""))
+
+    def tick(self, seconds: float) -> None:
+        """The table played on, while it's played: and what happened said."""
+        if said := self.controls.game.step(seconds):
+            self.controls.say(said)
+
     def on_draw(self) -> None:
         controls = self.controls
         self.window.clear()
         self.renderer.show(*controls.shown())
+        self.renderer.show_things(controls.game.seen())
         is_moving = controls.adding.kind or controls.session.grab
         grid = controls.session.grid if is_moving else None     # shown only while it snaps
         self.renderer.draw(self.window, controls.camera, grid)
@@ -258,7 +270,8 @@ class _Handlers:
         import pyglet
 
         now = time.monotonic()
-        if self.controls.session.is_changed and now - self.closing_at > CLOSE_AGAIN:
+        is_changed = self.controls.session.is_changed or self.controls.game.is_changed
+        if is_changed and now - self.closing_at > CLOSE_AGAIN:
             self.closing_at = now
             self.controls.say("not saved: ⌘S to save it, or close again to lose the changes")
             return True               # handled: the window stays open
@@ -275,7 +288,9 @@ def _key_names() -> dict[int, str]:
     named = {key.BACKSPACE: "delete", key.DELETE: "delete", key.ESCAPE: "escape"}
     named |= {key.ENTER: "enter", key.RETURN: "enter"}
     named |= {key.LEFT: "left", key.RIGHT: "right", key.UP: "up", key.DOWN: "down"}
-    letters = {getattr(key, letter.upper()): letter for letter in "zsptfhrgmocxvei"}
+    named |= {key.SPACE: "space", key.LSHIFT: "lshift", key.RSHIFT: "rshift"}
+    named |= {key.SLASH: "/", key.PERIOD: ".", key.COMMA: ",", key.SEMICOLON: ";"}
+    letters = {getattr(key, letter.upper()): letter for letter in "abcdefghijklmnopqrstuvwxyz"}
     return {**digits, **named, **letters}
 
 

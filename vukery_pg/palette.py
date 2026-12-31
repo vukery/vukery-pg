@@ -10,6 +10,7 @@ over."""
 from dataclasses import dataclass
 
 from vukery_pg.camera import VIEWS
+from vukery_pg.fixtures import FIXTURES
 from vukery_pg.handling import MODES
 from vukery_pg.session import KINDS
 
@@ -28,16 +29,20 @@ NAMES = {
     "spinners": "Spinner",
     "gates": "Gate",
     "ramps": "Ramp",
+    "flippers": "Flipper",
+    "ball_start": "Ball start (the shooter lane)",
+    "drain": "Drain (the trough)",
     "info": "Keys, camera and saving",
 }
 KEYS = {"move": "M", "rotate": "R", "scale": "S", "smooth": "O", "erase": "E", "info": "I"} | {
     kind: str(key) for key, kind in enumerate(KINDS, start=1)
 }
-LEFT_KINDS = (*MODES, *KINDS, "info")
+LEFT_KINDS = (*MODES, *KINDS, *FIXTURES, "info")
 VIEW_NAMES = {
     "front": "Front", "player": "Player", "top": "Top", "left": "Left", "right": "Right",
-    "back": "Back",
+    "back": "Back", "plunge": "Plunge", "stop": "Stop",
 }
+PLAYING = ("plunge", "stop")  # under the views: the table played
 SIZE, GAP = 40, 4             # pixels: a button's side, and between buttons
 MARGIN, TOP, SPLIT = 8, 10, 16  # pixels: round the strip, above it, between tools and parts
 WIDE = SIZE + 2 * MARGIN      # the strip's width: the help starts beyond it
@@ -57,7 +62,7 @@ class Button:
     @property
     def tip(self) -> str:
         """What shows beside it with the mouse over it: its name, and its key."""
-        return f"{NAMES[self.kind]}   {KEYS[self.kind]}"
+        return f"{NAMES[self.kind]}   {KEYS.get(self.kind, '')}".strip()
 
     def is_under(self, x: float, y: float) -> bool:
         """Is the pixel at ``x``, ``y`` over the button?"""
@@ -68,7 +73,7 @@ class Button:
 def buttons(height: float) -> list[Button]:
     """The buttons, top down, in a window ``height`` pixels high: the tools, the parts, and
     the info button; smaller, in a window too short for them all."""
-    room = height - TOP - MARGIN - 2 * SPLIT
+    room = height - TOP - MARGIN - 3 * SPLIT
     side = max(16.0, min(SIZE, room / len(LEFT_KINDS) - GAP))
     top = height - TOP - side
     return [
@@ -81,8 +86,9 @@ def view_buttons(width: float, height: float) -> list[Button]:
     """The views' buttons, top down the right side of a window ``width`` by ``height``."""
     high, x = VIEW_SIZE[1], width - VIEW_WIDE + MARGIN
     return [
-        Button(name, x, height - TOP - high - index * (high + GAP), VIEW_SIZE)
-        for index, name in enumerate(VIEWS)
+        Button(name, x, height - TOP - high - index * (high + GAP) - SPLIT * (name in PLAYING),
+               VIEW_SIZE)
+        for index, name in enumerate((*VIEWS, *PLAYING))
     ]
 
 
@@ -104,5 +110,6 @@ def chosen(x: float, y: float, height: float) -> str | None:
 
 
 def _split(index: int) -> int:
-    """The gaps above a button: between the tools and the parts, and the parts and info."""
-    return SPLIT * ((index >= len(MODES)) + (index >= len(MODES) + len(KINDS)))
+    """The gaps above a button: after the tools, the parts, and the game's fixtures."""
+    after = (len(MODES), len(MODES) + len(KINDS), len(MODES) + len(KINDS) + len(FIXTURES))
+    return SPLIT * sum(index >= gap for gap in after)
