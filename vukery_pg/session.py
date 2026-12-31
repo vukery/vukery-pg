@@ -30,7 +30,8 @@ from vukery.table.design import (
 from vukery.table.maps import maps
 
 from vukery_pg.geometry import world
-from vukery_pg.shaping import GRID, resized, snapped, turned
+from vukery_pg.handling import Drag, handled
+from vukery_pg.shaping import GRID, apart, corners, middle, moved, snapped
 
 REACH = 0.03                  # widths: this near a part or a point, a press takes it
 HEADING = "The table's design: vuk playground and vuk out draw its maps from it."
@@ -74,6 +75,7 @@ class Session:
         self.picked: str | None = None
         self.grab: Grab | None = None
         self.grid: float | None = GRID
+        self.mode = "move"            # what a drag does: see vukery_pg.handling
 
     @property
     def design(self) -> Design:
@@ -90,25 +92,24 @@ class Session:
         return next(part for part in self.design.parts if part.name == name)
 
     def press(self, at: Point, level: str = "playfield") -> str | None:
-        """Take what's at a place on a level: a point of the part that's picked, or the nearest
-        part there, which is picked. None, and nothing picked, if nothing's there."""
-        point = self._point_near(at)
+        """Take what's at a place on a level: a point of the part that's picked (moving), or
+        the nearest part there, which is picked. None, and nothing picked, if nothing's
+        there."""
+        point = self._point_near(at) if self.mode == "move" else None
         name = self.picked if point is not None else nearest(self.design, at, level)
         self.picked = name
         self.grab = Grab(name, point, self.design, at) if name else None
         return name
 
     def drag(self, to: Point) -> None:
-        """What's taken, moved from where it was taken to ``to``: one edit, however far."""
+        """What's taken, moved, turned or scaled (as the mode says) for the mouse gone from
+        where it took it to ``to``: one edit, however far."""
         if self.grab is None:
             return
         grab = self.grab
         old = next(part for part in grab.start.parts if part.name == grab.name)
-        was = _middle(old.shape) if grab.point is None else corners(old.shape)[grab.point]
-        moving = (was[0] + to[0] - grab.at[0], was[1] + to[1] - grab.at[1])
-        landed = snapped(moving, self.grid)
-        dx, dy = landed[0] - was[0], landed[1] - was[1]
-        shape = moved(old.shape, dx, dy, grab.point)
+        shape = handled(old.shape, Drag(grab.at, to, grab.point), self.mode, self.grid)
+        shape = moved(shape, 0.0, 0.0, None)                    # kept on the table
         self._edit(_with(grab.start, replace(old, shape=shape)), is_drag=True)
 
     def release(self) -> None:
@@ -116,31 +117,22 @@ class Session:
         self.grab = None
 
     def add(self, kind: str, at: Point, level: str = "playfield") -> str:
-        """A new part of ``kind`` at a place, named for its kind and picked."""
-        part = self.sketch(kind, at, level)
+        """A new part of ``kind`` at a place (on the grid), named for its kind and picked."""
+        return self.put(kind, NEW[kind](snapped(at, self.grid)), level)
+
+    def put(self, kind: str, shape: Shape, level: str = "playfield") -> str:
+        """A new part of ``kind``, of ``shape``, named for its kind and picked."""
+        part = self.sketch(kind, shape, level)
         self._edit(replace(self.design, parts=(*self.design.parts, part)))
         self.picked = part.name
         return part.name
 
-    def sketch(self, kind: str, at: Point, level: str = "playfield") -> Part:
-        """The part :meth:`add` would add, not added: to show where it would go."""
+    def sketch(self, kind: str, shape: Shape, level: str = "playfield") -> Part:
+        """The part :meth:`put` would add, not added: to show where it would go. On the
+        table, and a ramp on a level of its own."""
         name = _unused(self.design, kind)
-        shape = moved(NEW[kind](snapped(at, self.grid)), 0.0, 0.0, None)   # kept on the table
-        return Part(name, kind, name if kind == "ramps" else level, shape)
-
-    def turn(self, degrees: float) -> None:
-        """The picked part turned ``degrees`` round its middle, anticlockwise."""
-        self._reshape(lambda shape: turned(shape, degrees))
-
-    def resize(self, times: float) -> None:
-        """The picked part made ``times`` as big."""
-        self._reshape(lambda shape: resized(shape, times))
-
-    def _reshape(self, change: Callable[[Shape], Shape]) -> None:
-        if self.picked is not None:
-            part = self.part(self.picked)
-            shape = moved(change(part.shape), 0.0, 0.0, None)  # kept on the table
-            self._edit(_with(self.design, replace(part, shape=shape)))
+        on_table = moved(shape, 0.0, 0.0, None)
+        return Part(name, kind, name if kind == "ramps" else level, on_table)
 
     def remove(self) -> None:
         """The picked part, taken away."""
@@ -189,65 +181,22 @@ class Session:
         if self.picked is None:
             return None
         points = corners(self.part(self.picked).shape)
-        near = [(_apart(at, point), index) for index, point in enumerate(points)]
-        apart, index = min(near, default=(math.inf, 0))
-        return index if apart <= REACH else None
+        near = [(apart(at, point), index) for index, point in enumerate(points)]
+        gap, index = min(near, default=(math.inf, 0))
+        return index if gap <= REACH else None
 
 
 def nearest(design: Design, at: Point, level: str = "playfield") -> str | None:
     """The name of the part on ``level`` a place is over, or nearest it, if one's within
     reach."""
     near = [(_distance(at, part.shape), part.name) for part in design.parts if part.level == level]
-    apart, name = min(near, default=(math.inf, None))
-    return name if apart <= REACH else None
+    gap, name = min(near, default=(math.inf, None))
+    return name if gap <= REACH else None
 
 
 def _distance(at: Point, shape: Shape) -> float:
     """How far a place is from a shape: 0 over it, else from its middle."""
-    return 0.0 if _is_over(at, shape) else _apart(at, _middle(shape))
-
-
-def corners(shape: Shape) -> tuple[Point, ...]:
-    """The points of a shape that can be dragged one at a time: a wall's, a slingshot's, a
-    ramp's and a gate's ends. A pop or a box moves only as a whole."""
-    match shape:
-        case Polygon(points) | Strip(points):
-            return points
-        case Line(ends):
-            return ends
-        case _:
-            return ()
-
-
-def moved(shape: Shape, dx: float, dy: float, point: int | None) -> Shape:
-    """A shape moved by ``dx``, ``dy`` (fractions of the playfield): all of it, or only its
-    point at index ``point``. It stays on the table: it goes only as far as its edge."""
-    places = corners(shape) or (_middle(shape),)
-    moving = places if point is None else (places[point],)
-    dx = min(max(dx, -min(x for x, _ in moving)), 1 - max(x for x, _ in moving))
-    dy = min(max(dy, -min(y for _, y in moving)), 1 - max(y for _, y in moving))
-    return _shifted(shape, dx, dy, point)
-
-
-def _shifted(shape: Shape, dx: float, dy: float, point: int | None) -> Shape:
-    """A shape with its places moved: all of them, or only the one at index ``point``."""
-    name = next(name for name in ("points", "ends", "at") if hasattr(shape, name))
-    value = getattr(shape, name)
-    places: tuple[Point, ...] = (value,) if name == "at" else value
-    shifted = tuple(
-        (round(x + dx, 10), round(y + dy, 10)) if point is None or index == point else (x, y)
-        for index, (x, y) in enumerate(places)
-    )
-    return replace(shape, **{name: shifted[0] if name == "at" else shifted})
-
-
-def _middle(shape: Shape) -> Point:
-    match shape:
-        case Disc(at) | Box(at):
-            return at
-        case _:
-            points = corners(shape)
-            return sum(x for x, _ in points) / len(points), sum(y for _, y in points) / len(points)
+    return 0.0 if _is_over(at, shape) else apart(at, middle(shape))
 
 
 def _is_over(at: Point, shape: Shape) -> bool:
@@ -257,7 +206,7 @@ def _is_over(at: Point, shape: Shape) -> bool:
         case Polygon() | Box():
             return _within(at, shape.points if isinstance(shape, Polygon) else shape.corners())
         case Disc(middle, radius):
-            return _apart(at, middle) <= radius
+            return apart(at, middle) <= radius
         case Strip(points, width):
             return _off_line(at, points) <= width / 2
         case Line(ends):
@@ -286,12 +235,6 @@ def _off_segment(at: Point, a: Point, b: Point) -> float:
     length = (bx - ax) ** 2 + (by - ay) ** 2 or 1.0
     share = min(1.0, max(0.0, ((px - ax) * (bx - ax) + (py - ay) * (by - ay)) / length))
     return math.hypot(px - ax - share * (bx - ax), py - ay - share * (by - ay))
-
-
-def _apart(a: Point, b: Point) -> float:
-    """How far apart two places are, in widths."""
-    (ax, ay), (bx, by) = world(a), world(b)
-    return math.hypot(ax - bx, ay - by)
 
 
 def _with(design: Design, part: Part) -> Design:

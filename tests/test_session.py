@@ -83,26 +83,38 @@ def describe_snapping():
 
     def it_adds_a_part_on_the_grid(tmp_path):
         session = Session(tmp_path)
-        session.add("pops", (0.512, 0.497))
-        expect(session.part("pops_1").shape.at).to_equal((0.5, 0.5))
+        session.add("pops", (0.5123, 0.4971))
+        expect(session.part("pops_1").shape.at).to_equal((0.51, 0.4975))
 
 
-def describe_turning_and_resizing():
-    def it_turns_and_resizes_the_picked_part_as_one_edit_each(tmp_path):
+def describe_the_modes():
+    def it_rotates_a_part_round_its_middle_as_far_as_the_mouse_goes_round(tmp_path):
+        session = _comets(tmp_path, grid=0.005)
+        session.mode = "rotate"
+        session.press((0.246, 0.54))                         # near the star's top end
+        session.drag((0.186, 0.51))                          # left of its middle: a quarter turn
+        expect(session.part("s_star").shape.angle).to_equal(90.0)
+
+    def it_scales_a_part_from_its_middle_as_far_as_the_mouse_goes_out(tmp_path):
+        session = _comets(tmp_path, grid=0.005)
+        session.mode = "scale"
+        session.press((0.246, 0.54))
+        session.drag((0.246, 0.57))                          # twice as far from its middle
+        expect(round(session.part("s_star").shape.width, 4)).to_equal(0.32)
+
+    def it_moves_no_single_point_but_in_move_mode(tmp_path):
         session = _comets(tmp_path)
-        session.picked = "s_spinner"
-        session.turn(30.0)
-        session.resize(2.0)
-        spinner = session.part("s_spinner").shape
-        expect((spinner.angle, spinner.width)).to_equal((300.0, 0.16))
-        session.undo()
-        expect(session.part("s_spinner").shape.width).to_equal(0.08)
+        session.picked = "top_lane_post_1"
+        session.mode = "rotate"
+        session.press(session.part("top_lane_post_1").shape.points[0])
+        expect(session.grab.point).to_be_none()
 
-    def it_does_nothing_with_nothing_picked(tmp_path):
-        session = _comets(tmp_path)
-        before = session.design
-        session.turn(30.0)
-        expect(session.design).to_be(before)
+
+def describe_putting_a_shape():
+    def it_adds_a_part_of_a_shape_picked_and_named_for_its_kind(tmp_path):
+        session = Session(tmp_path)
+        name = session.put("walls", Polygon(((0.1, 0.1), (0.2, 0.1), (0.2, 0.2))))
+        expect((name, session.picked)).to_equal(("walls_1", "walls_1"))
 
 
 def describe_adding_and_removing():

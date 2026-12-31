@@ -9,9 +9,10 @@ from vukery.table.design import Box, Disc, Line, Point, Polygon, Shape, Strip
 
 from vukery_pg.geometry import place, world
 
-GRID = 0.025                  # widths between the grid's lines: places snap to them
-TURN = 15.0                   # degrees a part turns, snapping; 1 when not
-SIZE = 1.1                    # times a part grows, snapping; 1.02 when not
+GRID = 0.005                  # widths between the grid's lines: places snap to them (2 pixels)
+TURN = 5.0                    # degrees: a part turns by steps of these, snapping
+STRETCH = 0.05                # a part grows by steps of this much of its size, snapping
+MITRE = 3.0                   # a drawn wall's corner reaches at most this many times as far
 
 
 def snapped(at: Point, step: float | None) -> Point:
@@ -65,3 +66,87 @@ def _round(points: tuple[Point, ...], degrees: float, times: float) -> tuple[Poi
         place(mx + (x - mx) * cos - (y - my) * sin, my + (x - mx) * sin + (y - my) * cos)
         for x, y in spots
     )
+
+
+def corners(shape: Shape) -> tuple[Point, ...]:
+    """The points of a shape that can be dragged one at a time: a wall's, a slingshot's, a
+    ramp's and a gate's ends. A pop or a box moves only as a whole."""
+    match shape:
+        case Polygon(points) | Strip(points):
+            return points
+        case Line(ends):
+            return ends
+        case _:
+            return ()
+
+
+def moved(shape: Shape, dx: float, dy: float, point: int | None) -> Shape:
+    """A shape moved by ``dx``, ``dy`` (fractions of the playfield): all of it, or only its
+    point at index ``point``. It stays on the table: it goes only as far as its edge."""
+    places = corners(shape) or (middle(shape),)
+    moving = places if point is None else (places[point],)
+    dx = min(max(dx, -min(x for x, _ in moving)), 1 - max(x for x, _ in moving))
+    dy = min(max(dy, -min(y for _, y in moving)), 1 - max(y for _, y in moving))
+    return _shifted(shape, dx, dy, point)
+
+
+def _shifted(shape: Shape, dx: float, dy: float, point: int | None) -> Shape:
+    """A shape with its places moved: all of them, or only the one at index ``point``."""
+    name = next(name for name in ("points", "ends", "at") if hasattr(shape, name))
+    value = getattr(shape, name)
+    places: tuple[Point, ...] = (value,) if name == "at" else value
+    shifted = tuple(
+        (round(x + dx, 10), round(y + dy, 10)) if point is None or index == point else (x, y)
+        for index, (x, y) in enumerate(places)
+    )
+    return replace(shape, **{name: shifted[0] if name == "at" else shifted})
+
+
+def middle(shape: Shape) -> Point:
+    """A shape's middle: a pop's or a box's, or the average of its places."""
+    match shape:
+        case Disc(at) | Box(at):
+            return at
+        case _:
+            points = corners(shape)
+            return sum(x for x, _ in points) / len(points), sum(y for _, y in points) / len(points)
+
+
+def apart(a: Point, b: Point) -> float:
+    """How far apart two places are, in widths."""
+    (ax, ay), (bx, by) = world(a), world(b)
+    return math.hypot(ax - bx, ay - by)
+
+
+def railed(points: tuple[Point, ...], thickness: float) -> tuple[Point, ...]:
+    """A wall drawn as a line through ``points``, ``thickness`` widths thick: its outline, out
+    along one side and back along the other, with mitred corners."""
+    spots = [world(point) for point in points]
+    sides = [_normal(spots, index) for index in range(len(spots))]
+    out, back = _offset(spots, sides, thickness / 2), _offset(spots, sides, -thickness / 2)
+    return (*out, *reversed(back))
+
+
+Spot = tuple[float, float]     # a place in widths
+
+
+def _offset(spots: list[Spot], sides: list[Spot], by: float) -> list[Point]:
+    """Each spot moved ``by`` widths across the line."""
+    return [place(x + nx * by, y + ny * by) for (x, y), (nx, ny) in zip(spots, sides, strict=True)]
+
+
+def _normal(spots: list[tuple[float, float]], index: int) -> tuple[float, float]:
+    """Across the line at a point: the sides' normals met halfway, longer at a sharp corner."""
+    before = _across(spots[max(index - 1, 0)], spots[max(index, 1)])
+    after = _across(spots[min(index, len(spots) - 2)], spots[min(index + 1, len(spots) - 1)])
+    nx, ny = before[0] + after[0], before[1] + after[1]
+    length = math.hypot(nx, ny) or 1.0
+    reach = min(MITRE, 1 / max((nx * before[0] + ny * before[1]) / length, 1 / MITRE))
+    return nx / length * reach, ny / length * reach
+
+
+def _across(a: tuple[float, float], b: tuple[float, float]) -> tuple[float, float]:
+    """The unit normal to the left of the way from ``a`` to ``b``."""
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    length = math.hypot(dx, dy) or 1.0
+    return -dy / length, dx / length

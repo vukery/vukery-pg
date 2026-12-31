@@ -1,8 +1,9 @@
 """The keys, by name, as the controls' edits and the camera's moves. Plain Python.
 
-- **1 to 9** choose a part to add; **Esc** stops adding, and lets go of the picked part.
-- **R** turns the picked part anticlockwise, **⇧R** clockwise: 15° at a time, snapping, else 1°.
-  **=** and **-** make it bigger and smaller. **Delete** removes it.
+- **M**, **R** and **S** choose what dragging a part does: move it, rotate it, scale it.
+- **1 to 9** choose a part to add; **Enter** finishes a wall or a ramp being drawn; **Esc**
+  stops adding, and lets go of the picked part. **Delete** removes the picked part, or takes
+  back the pen's last point.
 - **G** snaps to the grid, or stops. **The arrows** orbit the table; **F** looks from the
   front, **T** from straight above.
 - **⌘Z** undoes, **⇧⌘Z** redoes (Ctrl on Linux); **⌘S** saves; **P** saves and plays.
@@ -24,14 +25,12 @@ ACCEL: dict[tuple[str, bool], Action] = {
     ("z", True): lambda c: c.session.redo(),
     ("s", False): lambda c: c.save(),
 }
-SHIFTED: dict[str, Action] = {
-    "r": lambda c: c.turn(-1),
-}
 PLAIN: dict[str, Action] = {
-    "r": lambda c: c.turn(1),
-    "equal": lambda c: c.resize(1),
-    "minus": lambda c: c.resize(-1),
-    "delete": lambda c: c.session.remove(),
+    "m": lambda c: c.choose("move"),
+    "r": lambda c: c.choose("rotate"),
+    "s": lambda c: c.choose("scale"),
+    "enter": lambda c: c.finish(),
+    "delete": lambda c: c.delete(),
     "g": lambda c: c.snap(),
     "left": lambda c: c.camera.orbit(-ARROW, 0.0),
     "right": lambda c: c.camera.orbit(ARROW, 0.0),
@@ -51,10 +50,6 @@ def pressed(controls: Controls, name: str, is_accel: bool, is_shift: bool) -> No
     if name.isdigit() and name != "0" and not is_accel:
         controls.choose(KINDS[int(name) - 1])
         return
-    if is_accel:
-        action = ACCEL.get((name, is_shift))
-    else:
-        action = SHIFTED.get(name) if is_shift else None
-        action = action or PLAIN.get(name)
+    action = ACCEL.get((name, is_shift)) if is_accel else PLAIN.get(name)
     if action is not None:
         action(controls)

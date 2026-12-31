@@ -85,7 +85,7 @@ def describe_the_keys():
         controls.press(*_pixel(controls, (0.5, 0.5)), LEFT)
         pop = controls.session.part("pops_1").shape
         expect((round(pop.at[0], 1), round(pop.at[1], 1))).to_equal((0.5, 0.5))
-        expect(controls.placing).to_be_none()
+        expect(controls.adding.placing).to_be_none()
         expect(status(controls)).to_contain("added pops_1")
 
     def it_shows_the_chosen_part_under_the_mouse_before_its_placed(tmp_path):
@@ -115,7 +115,7 @@ def describe_the_keys():
 
     def it_saves_with_the_accelerator(tmp_path):
         controls = _controls(tmp_path, design=False)
-        controls.key("1")
+        controls.key("3")
         controls.press(*_pixel(controls, (0.5, 0.5)), LEFT)
         controls.key("s", is_accel=True)
         expect((tmp_path / "assets" / "table" / "playfield.png").exists()).to_be(True)
@@ -135,22 +135,15 @@ def describe_the_keys():
             "s_meteor_1 (drop targets, playfield)  at 0.580, 0.470  270°  0.055 × 0.028   saved",
         )
 
-    def it_turns_and_resizes_the_picked_part_by_steps_while_snapping(tmp_path):
+    def it_switches_modes_with_m_r_and_s(tmp_path):
         controls = _controls(tmp_path)
-        controls.session.picked = "s_meteor_1"
         controls.key("r")
-        controls.key("r")
-        controls.key("r", is_shift=True)
-        controls.key("equal")
-        box = controls.session.part("s_meteor_1").shape
-        expect((box.angle, round(box.width, 4))).to_equal((285.0, 0.0605))
-
-    def it_turns_by_a_degree_when_not_snapping(tmp_path):
-        controls = _controls(tmp_path)
-        controls.session.picked = "s_meteor_1"
+        expect(controls.session.mode).to_equal("rotate")
+        controls.key("s")
+        expect(controls.session.mode).to_equal("scale")
+        controls.key("m")
+        expect(controls.session.mode).to_equal("move")
         controls.key("g")
-        controls.key("r")
-        expect(controls.session.part("s_meteor_1").shape.angle).to_equal(271.0)
         expect(status(controls)).to_contain("not snapping (G)")
 
     def it_orbits_with_the_arrows_and_looks_from_the_front_again(tmp_path):
@@ -162,13 +155,57 @@ def describe_the_keys():
         expect((controls.camera.yaw, controls.camera.pitch)).to_equal((0.0, 55.0))
 
 
+def describe_the_pen():
+    def it_draws_a_wall_a_point_at_a_time_and_finishes_it_with_enter(tmp_path):
+        controls = _controls(tmp_path, design=False)
+        controls.key("1")
+        for place in ((0.2, 0.3), (0.5, 0.3), (0.5, 0.5)):
+            controls.press(*_pixel(controls, place), LEFT)
+        expect(status(controls)).to_contain("drawing a wall: click to put down each point")
+        controls.key("enter")
+        expect(len(controls.session.part("walls_1").shape.points)).to_equal(6)
+        expect(controls.adding.pen).to_be_none()
+
+    def it_closes_a_wall_with_a_click_on_its_first_point(tmp_path):
+        controls = _controls(tmp_path, design=False)
+        controls.key("1")
+        for place in ((0.2, 0.3), (0.5, 0.3), (0.5, 0.5), (0.2, 0.3)):
+            controls.press(*_pixel(controls, place), LEFT)
+        expect(len(controls.session.part("walls_1").shape.points)).to_equal(3)
+
+    def it_takes_back_a_point_and_wont_finish_without_two(tmp_path):
+        controls = _controls(tmp_path, design=False)
+        controls.key("9")
+        controls.press(*_pixel(controls, (0.5, 0.3)), LEFT)
+        controls.press(*_pixel(controls, (0.5, 0.6)), LEFT)
+        controls.key("delete")
+        controls.key("enter")
+        expect(controls.said).to_contain("two points or more")
+        expect(controls.session.design.parts).to_equal(())
+
+    def it_shows_the_line_drawn_so_far_to_the_mouse(tmp_path):
+        controls = _controls(tmp_path, design=False)
+        controls.key("9")
+        controls.press(*_pixel(controls, (0.5, 0.3)), LEFT)
+        expect(controls.shown()[1]).to_be_none()
+        controls.hover(*_pixel(controls, (0.5, 0.6)))
+        design, picked = controls.shown()
+        expect((picked, design.parts[0].kind)).to_equal(("ramps_1", "ramps"))
+
+
 def describe_the_palette():
     def it_chooses_the_kind_whose_button_is_clicked(tmp_path):
         controls = _controls(tmp_path, design=False)
         gate = buttons(SIZE[0])[7]
         controls.press(gate.x + gate.width / 2, 40, LEFT)
-        expect(controls.placing).to_equal("gates")
+        expect(controls.adding.placing).to_equal("gates")
         expect(controls.session.design.parts).to_equal(())
+
+    def it_switches_the_mode_whose_button_is_clicked(tmp_path):
+        controls = _controls(tmp_path, design=False)
+        scale = buttons(SIZE[0])[-1]
+        controls.press(scale.x + scale.width / 2, 40, LEFT)
+        expect(controls.session.mode).to_equal("scale")
 
     def it_lays_its_buttons_out_side_by_side_within_the_window(tmp_path):
         laid = buttons(SIZE[0])

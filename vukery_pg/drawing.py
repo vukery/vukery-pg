@@ -15,9 +15,10 @@ from vukery_pg.palette import BOTTOM, HIGH, NAMES, buttons
 NEAR, FAR = 0.01, 60.0        # widths: what the camera sees, from and to
 BACKGROUND = (0.08, 0.08, 0.11, 1.0)
 HELP = (
-    "add a part: choose it below (or press 1 to 9), then click where it goes   Esc: stop\n"
-    "drag a part to move it, or a picked wall's point   R / ⇧R: turn it   = / -: resize it   "
-    "delete: remove it   G: snap to the grid, or not\n"
+    "add a part: choose it below (or 1 to 9). Walls and ramps are drawn: click each point, then "
+    "Enter. The others: click where they go   Esc: stop\n"
+    "drag a part to move, rotate or scale it, as the mode says: M move (a picked wall's points "
+    "too), R rotate, S scale   delete: remove it   G: snap, or not\n"
     "drag the table (or right-drag): orbit   shift-drag: pan   scroll: zoom   arrows: orbit   "
     "F: from the front   T: from above\n"
     "⌘Z / ⇧⌘Z: undo / redo   ⌘S: save, and draw the maps   P: save, and play in vuk me   "
@@ -58,20 +59,26 @@ void main() {{
     uv = corner;
 }}
 """
-# the grid, over the picture: lines ``spacing`` widths apart (none, at 0), a pixel wide however
-# near they're seen
+# the grid, over the picture: lines ``spacing`` widths apart (none, at 0), and bolder every ten,
+# a pixel wide however near they're seen
 FLOOR_FRAGMENT = """#version 330 core
 in vec2 uv;
 out vec4 drawn;
 uniform sampler2D picture;
 uniform float spacing;
+// how much of a grid line a pixel is on: faded out where the lines are under 6 pixels apart
+float lines(vec2 across) {
+    vec2 step = fwidth(across);
+    vec2 off = abs(fract(across - 0.5) - 0.5) / step;
+    float line = 1.0 - min(min(off.x, off.y), 1.0);
+    return line * clamp(1.0 / max(step.x, step.y) / 6.0 - 1.0, 0.0, 1.0);
+}
 void main() {
     drawn = texture(picture, uv);
     if (spacing > 0.0) {
-        vec2 across = vec2(uv.x, uv.y * 2.0) / spacing;
-        vec2 off = abs(fract(across - 0.5) - 0.5) / fwidth(across);
-        float line = 1.0 - min(min(off.x, off.y), 1.0);
-        drawn.rgb = mix(drawn.rgb, vec3(1.0), line * 0.35);
+        vec2 at = vec2(uv.x, uv.y * 2.0);
+        drawn.rgb = mix(drawn.rgb, vec3(1.0), lines(at / (spacing * 10.0)) * 0.4);
+        drawn.rgb = mix(drawn.rgb, vec3(1.0), lines(at / spacing) * 0.25);
     }
 }
 """
@@ -163,14 +170,14 @@ class Hud:
         self.help.y, self.help.width = height - 10, max(200, width - 20)
         self.help.visible = controls.is_helping
         self.status.text = status(controls)
-        self._lay_out(width, controls.placing)
+        self._lay_out(width, {controls.adding.kind, controls.session.mode})
         self.batch.draw()
 
-    def _lay_out(self, width: float, placing: str | None) -> None:
-        """The palette's buttons across the window, the one being placed lit."""
+    def _lay_out(self, width: float, lit: set[str | None]) -> None:
+        """The palette's buttons across the window: the part being added, and the mode, lit."""
         for button, (back, words) in zip(buttons(width), self.palette, strict=True):
             back.x, back.width = button.x, button.width
-            back.color = CHOSEN if button.kind == placing else BUTTON
+            back.color = CHOSEN if button.kind in lit else BUTTON
             words.x = button.x + button.width / 2
 
 
@@ -179,13 +186,26 @@ def status(controls: Any) -> str:
     import time
 
     session = controls.session
-    if controls.placing:
-        return f"adding a {NAMES[controls.placing]}: click the playfield where it goes (Esc: stop)"
-    part = described(session.part(session.picked)) if session.picked else ""
+    if adding := _adding(controls):
+        return adding
+    part = described(session.part(session.picked)) if session.picked else session.mode
     saved = "changed: ⌘S to save" if session.is_changed else "saved"
     grid = "" if session.grid else "not snapping (G)"
     said = controls.said if time.monotonic() - controls.said_at < SAYING else ""
     return "   ".join(words for words in (part, saved, grid, said) if words)
+
+
+def _adding(controls: Any) -> str:
+    """What to do next, adding a part: or nothing, if one isn't being added."""
+    adding = controls.adding
+    if adding.placing:
+        return f"adding a {NAMES[adding.placing]}: click the playfield where it goes (Esc: stop)"
+    if adding.pen is None:
+        return ""
+    kind = NAMES[adding.pen.kind]
+    done = "Enter: finish" + (", or click the first point to close it" if kind == "wall" else "")
+    steps = f"click to put down each point   {done}   delete: undo a point   Esc: stop"
+    return f"drawing a {kind}: {steps}"
 
 
 def described(part: Part) -> str:

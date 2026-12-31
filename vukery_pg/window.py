@@ -2,15 +2,16 @@
 and keys turned into edits (:mod:`vukery_pg.session`) and the camera's moves
 (:mod:`vukery_pg.camera`).
 
-- **Drag** a part to move it; a picked wall's, slingshot's, ramp's or gate's point to move just
-  that point. It snaps to the grid, shown while it moves. **Drag** where there's no part (or
+- **Drag** a part to move it, rotate it or scale it, as the mode says: **M**, **R** or **S**,
+  or its button. Moving, a picked wall's, slingshot's, ramp's or gate's point moves alone.
+  It snaps to the grid, shown while it moves. **Drag** where there's no part (or
   **right-drag**) orbits, **shift and drag** (or the middle button) pans, and the **scroll
   wheel** zooms: a trackpad needs no second button.
-- **The palette** along the bottom (or **1 to 9**) chooses a part to add: a wall, a slingshot,
-  a pop bumper, a target, a drop target, a rollover, a spinner, a gate or a ramp. It follows
-  the mouse until a **click** on the playfield places it; **Esc** stops.
-- The keys (:mod:`vukery_pg.keys`) turn, resize and remove the picked part, snap or don't,
-  move the camera, undo, save and play.
+- **The palette** along the bottom (or **1 to 9**) chooses a part to add
+  (:mod:`vukery_pg.adding`): a wall or a ramp is drawn a point at a time, and finished with
+  **Enter**; the others follow the mouse until a **click** places them. **Esc** stops.
+- The keys (:mod:`vukery_pg.keys`) remove the picked part, snap or don't, move the camera,
+  undo, save and play.
 
 As vuk me's dashboard does, it imports pyglet only as the window opens, and keeps what pyglet
 makes as ``Any``: the editing (:class:`Controls`) is plain Python, and specced without one.
@@ -24,13 +25,15 @@ from typing import Any
 
 from vukery.table.design import Design, Point
 
+from vukery_pg.adding import Adding
 from vukery_pg.camera import Camera
 from vukery_pg.drawing import Hud, Renderer
 from vukery_pg.geometry import LEVEL
+from vukery_pg.handling import MODES
 from vukery_pg.keys import pressed
 from vukery_pg.palette import chosen
 from vukery_pg.session import Session
-from vukery_pg.shaping import GRID, SIZE, TURN
+from vukery_pg.shaping import GRID
 
 TITLE = "vuk playground"
 LEFT, MIDDLE, RIGHT = 1, 2, 4  # pyglet's mouse buttons
@@ -63,8 +66,8 @@ class Controls:
     def __init__(self, session: Session, game_dir: Path, size: Any):
         self.session, self.game_dir, self.size = session, game_dir, size
         self.camera = Camera()
+        self.adding = Adding(session)
         self.mouse_at: Point | None = None
-        self.placing: str | None = None
         self.grabbed_level = "playfield"
         self.is_helping = True
         self.said, self.said_at = "", 0.0
@@ -74,28 +77,49 @@ class Controls:
         self.said, self.said_at = words, time.monotonic()
 
     def press(self, x: float, y: float, button: int) -> None:
-        """A kind chosen from the palette; the chosen part placed; or a part taken: on the
-        highest level with one under the mouse, else the playfield."""
+        """A mode or a part chosen from the palette; the part being added placed, or the pen's
+        point put down; or a part taken: on the highest level with one under the mouse, else
+        the playfield."""
         if button != LEFT:
             return
         if kind := chosen(x, y, self.size()[0]):
             self.choose(kind)
-        elif self.placing:
-            self._place(self.camera.on(x, y, self.size()))
+        elif self.adding.kind:
+            at = self.camera.on(x, y, self.size())
+            self._added(self.adding.click(at) if at else None)
         else:
             self._take(x, y)
 
     def choose(self, kind: str) -> None:
-        """A kind of part chosen to place: shown under the mouse until it's placed."""
-        self.placing = kind
+        """A mode (``"move"``, ``"rotate"``, ``"scale"``) for dragging; or a kind of part to
+        add: a wall or a ramp drawn with the pen, else a part placed with a click."""
+        if kind in MODES:
+            self.session.mode = kind
+            self.adding.stop()
+        else:
+            self.adding.start(kind)
 
     def shown(self) -> tuple[Design, str | None]:
-        """The design to draw, and its part picked: with the part being placed, if any."""
-        session = self.session
-        if self.placing is None or self.mouse_at is None:
-            return session.design, session.picked
-        part = session.sketch(self.placing, self.mouse_at)
-        return Design(session.design.outline, (*session.design.parts, part)), part.name
+        """The design to draw, and its part picked: with the part being added, if any."""
+        design, part = self.session.design, self.adding.sketched(self.mouse_at)
+        if part is None:
+            return design, self.session.picked
+        return Design(design.outline, (*design.parts, part)), part.name
+
+    def finish(self) -> None:
+        """The wall or the ramp being drawn, added: if it's a line yet."""
+        if not self._added(self.adding.finish()):
+            self.say("put down two points or more, then Enter")
+
+    def delete(self) -> None:
+        """The pen's last point taken back, drawing; else the picked part removed."""
+        if not self.adding.back():
+            self.session.remove()
+
+    def _added(self, name: str | None) -> str | None:
+        if name:
+            self.say(f"added {name}")
+        return name
 
     def _take(self, x: float, y: float) -> None:
         for level, height in reversed(self._heights()):
@@ -133,14 +157,6 @@ class Controls:
         on Linux) held. See :mod:`vukery_pg.keys`."""
         pressed(self, name, is_accel, is_shift)
 
-    def turn(self, way: int) -> None:
-        """The picked part turned: anticlockwise (``way`` 1) or clockwise (-1)."""
-        self.session.turn(way * (TURN if self.session.grid else 1.0))
-
-    def resize(self, way: int) -> None:
-        """The picked part made bigger (``way`` 1) or smaller (-1)."""
-        self.session.resize((SIZE if self.session.grid else 1.02) ** way)
-
     def snap(self) -> None:
         """Snapping to the grid, or not, whichever it wasn't."""
         self.session.grid = None if self.session.grid else GRID
@@ -152,7 +168,8 @@ class Controls:
 
     def let_go(self) -> None:
         """Nothing picked, and nothing being added."""
-        self.session.picked, self.placing = None, None
+        self.session.picked = None
+        self.adding.stop()
 
     def save(self) -> None:
         written = self.session.save()
@@ -164,12 +181,6 @@ class Controls:
         command = [sys.executable, "-m", "vukery.cli", "-C", str(self.game_dir), "me"]
         subprocess.Popen(command)
         self.say("playing it in vuk me")
-
-    def _place(self, at: Point | None) -> None:
-        if self.placing is None or at is None:
-            return
-        self.say(f"added {self.session.add(self.placing, at)}")
-        self.placing = None
 
     def _heights(self) -> list[tuple[str, float]]:
         """Each level, from the bottom up, and how high it is."""
@@ -211,7 +222,7 @@ class _Handlers:
         controls = self.controls
         self.window.clear()
         self.renderer.show(*controls.shown())
-        is_moving = controls.placing or controls.session.grab
+        is_moving = controls.adding.kind or controls.session.grab
         grid = controls.session.grid if is_moving else None     # shown only while it snaps
         self.renderer.draw(self.window, controls.camera, grid)
         self.hud.draw(self.window, controls)
@@ -236,9 +247,9 @@ def _key_names() -> dict[int, str]:
 
     digits = {getattr(key, f"_{n}"): str(n) for n in range(1, 10)}
     named = {key.BACKSPACE: "delete", key.DELETE: "delete", key.ESCAPE: "escape"}
-    named |= {key.EQUAL: "equal", key.PLUS: "equal", key.MINUS: "minus"}
+    named |= {key.ENTER: "enter", key.RETURN: "enter"}
     named |= {key.LEFT: "left", key.RIGHT: "right", key.UP: "up", key.DOWN: "down"}
-    letters = {getattr(key, letter.upper()): letter for letter in "zsptfhrg"}
+    letters = {getattr(key, letter.upper()): letter for letter in "zsptfhrgm"}
     return {**digits, **named, **letters}
 
 

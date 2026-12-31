@@ -6,7 +6,7 @@ from vukery.table.design import Box, Disc, Line, Polygon, Strip
 from vukery.testing import expect
 
 from vukery_pg.geometry import world
-from vukery_pg.shaping import resized, snapped, turned
+from vukery_pg.shaping import railed, resized, snapped, turned
 
 
 def _rounded(points):
@@ -47,3 +47,13 @@ def describe_resizing():
         expect((_rounded(ramp.points), ramp.width)).to_equal((((0.3, 0.5), (0.7, 0.5)), 0.2))
         gate = resized(Line(((0.4, 0.5), (0.6, 0.5)), 0.01, None), 0.5)
         expect(_rounded(gate.ends)).to_equal(((0.45, 0.5), (0.55, 0.5)))
+
+
+def describe_a_drawn_wall():
+    def it_runs_out_along_one_side_of_the_line_and_back_along_the_other():
+        rail = railed(((0.2, 0.3), (0.6, 0.3)), 0.02)
+        expect(_rounded(rail)).to_equal(((0.2, 0.305), (0.6, 0.305), (0.6, 0.295), (0.2, 0.295)))
+
+    def it_mitres_a_corner_so_the_rail_keeps_its_thickness():
+        rail = railed(((0.2, 0.3), (0.6, 0.3), (0.6, 0.5)), 0.02)
+        expect(_rounded(rail)[1]).to_equal((0.59, 0.305))
