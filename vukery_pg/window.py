@@ -191,7 +191,9 @@ class Controls:
 
     def save(self) -> None:
         written = self.session.save()
-        self.say(f"saved {written[0].name}, drew {', '.join(p.name for p in written[1:])}")
+        kept = ", ".join(path.name for path in self.session.kept)
+        drew = f"saved {written[0].name}, drew {', '.join(p.name for p in written[1:])}"
+        self.say(f"{drew} (the maps there before kept as {kept})" if kept else drew)
 
     def play(self) -> None:
         """Saved, and played in vuk me, beside the editor."""

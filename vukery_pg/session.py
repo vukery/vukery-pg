@@ -8,6 +8,7 @@ back to the one before. A drag is one edit, however far it goes.
 
 import itertools
 import math
+import shutil
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -78,6 +79,7 @@ class Session:
         self.grab: Grab | None = None
         self.grid: float | None = GRID
         self.mode = "move"            # what a drag does: see vukery_pg.handling
+        self.kept: list[Path] = []    # the maps kept, the first save, before it drew its own
 
     @property
     def design(self) -> Design:
@@ -176,10 +178,14 @@ class Session:
             self._still_picked()
 
     def save(self) -> list[Path]:
-        """Write the design, and draw each level's map from it: the files written."""
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.path.write_text(written(self.design, HEADING))
+        """Write the design, and draw each level's map from it: the files written. Saved the
+        first time, the maps there were not drawn from a design (painted by hand, say), so
+        each is kept first, beside it: ``kept`` says where."""
         drawn = maps(self.design)
+        table = self.path.parent
+        self.kept = [] if self.path.exists() else kept(table, list(drawn))
+        table.mkdir(parents=True, exist_ok=True)
+        self.path.write_text(written(self.design, HEADING))
         for level, image in drawn.items():
             image.save(self.path.parent / f"{level}.png")
         self.saved = self.design
@@ -205,6 +211,18 @@ class Session:
         near = [(apart(at, point), index) for index, point in enumerate(points)]
         gap, index = min(near, default=(math.inf, 0))
         return index if gap <= REACH else None
+
+
+def kept(table: Path, levels: list[str]) -> list[Path]:
+    """Each level's map in ``table``, if it's there, copied beside it to keep: as
+    ``playfield.hand.png``, or ``playfield.hand.2.png`` if that's taken. The copies."""
+    copies: list[Path] = []
+    for map_ in (table / f"{level}.png" for level in levels if (table / f"{level}.png").exists()):
+        names = (f"{map_.stem}.hand{'' if n == 1 else f'.{n}'}.png" for n in itertools.count(1))
+        copy = next(table / name for name in names if not (table / name).exists())
+        shutil.copy2(map_, copy)
+        copies.append(copy)
+    return copies
 
 
 def nearest(design: Design, at: Point, level: str = "playfield") -> str | None:

@@ -203,6 +203,29 @@ def describe_saving():
         with Image.open(table / "playfield.png") as drawn:
             expect(drawn.getpixel((round(0.3 * 400), round(0.31 * 800)))).to_equal((0, 0, 255))
 
+    def it_keeps_the_maps_there_before_its_first_save_as_they_were(tmp_path):
+        table = tmp_path / "assets" / "table"
+        table.mkdir(parents=True)
+        Image.new("RGB", (400, 800), (0, 0, 0)).save(table / "playfield.png")
+        painted = (table / "playfield.png").read_bytes()
+        session = Session(tmp_path)
+        session.add("pops", (0.5, 0.5))
+        session.save()
+        expect(session.kept).to_equal([table / "playfield.hand.png"])
+        expect((table / "playfield.hand.png").read_bytes()).to_equal(painted)
+        expect((table / "playfield.png").read_bytes() == painted).to_be(False)
+        session.save()
+        expect(session.kept).to_equal([])
+
+    def it_keeps_a_map_beside_one_kept_before(tmp_path):
+        table = tmp_path / "assets" / "table"
+        table.mkdir(parents=True)
+        for name in ("playfield.png", "playfield.hand.png"):
+            Image.new("RGB", (400, 800), (0, 0, 0)).save(table / name)
+        session = Session(tmp_path)
+        session.save()
+        expect(session.kept).to_equal([table / "playfield.hand.2.png"])
+
     def it_says_its_changed_until_its_saved(tmp_path):
         session = Session(tmp_path)
         expect(session.is_changed).to_be(False)

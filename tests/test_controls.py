@@ -3,6 +3,7 @@
 import shutil
 from pathlib import Path
 
+from PIL import Image
 from vukery.testing import expect
 
 from vukery_pg.drawing import status
@@ -120,6 +121,14 @@ def describe_the_keys():
         controls.key("s", is_accel=True)
         expect((tmp_path / "assets" / "table" / "playfield.png").exists()).to_be(True)
         expect(status(controls)).to_contain("saved design.yaml, drew playfield.png")
+
+    def it_says_where_it_kept_the_maps_there_before_its_first_save(tmp_path):
+        controls = _controls(tmp_path, design=False)
+        table = tmp_path / "assets" / "table"
+        table.mkdir(parents=True)
+        Image.new("RGB", (400, 800), (0, 0, 0)).save(table / "playfield.png")
+        controls.key("s", is_accel=True)
+        expect(status(controls)).to_contain("the maps there before kept as playfield.hand.png")
 
     def it_hides_the_help_and_lets_go_of_the_pick(tmp_path):
         controls = _controls(tmp_path)
