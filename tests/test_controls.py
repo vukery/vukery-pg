@@ -194,21 +194,67 @@ def describe_the_pen():
 
 
 def describe_the_palette():
-    def it_chooses_the_kind_whose_button_is_clicked(tmp_path):
+    def it_chooses_the_part_whose_button_is_clicked(tmp_path):
         controls = _controls(tmp_path, design=False)
-        gate = buttons(SIZE[0])[7]
-        controls.press(gate.x + gate.width / 2, 40, LEFT)
+        gate = next(b for b in buttons(SIZE[1]) if b.kind == "gates")
+        controls.press(gate.x + 20, gate.y + 20, LEFT)
         expect(controls.adding.placing).to_equal("gates")
         expect(controls.session.design.parts).to_equal(())
 
-    def it_switches_the_mode_whose_button_is_clicked(tmp_path):
+    def it_chooses_the_tool_whose_button_is_clicked(tmp_path):
         controls = _controls(tmp_path, design=False)
-        scale = buttons(SIZE[0])[-1]
-        controls.press(scale.x + scale.width / 2, 40, LEFT)
-        expect(controls.session.mode).to_equal("scale")
+        smooth = next(b for b in buttons(SIZE[1]) if b.kind == "smooth")
+        controls.press(smooth.x + 20, smooth.y + 20, LEFT)
+        expect(controls.session.mode).to_equal("smooth")
 
-    def it_lays_its_buttons_out_side_by_side_within_the_window(tmp_path):
-        laid = buttons(SIZE[0])
-        expect([b.words for b in laid][:3]).to_equal(["1 wall", "2 slingshot", "3 pop bumper"])
-        expect(laid[-1].x + laid[-1].width <= SIZE[0]).to_be(True)
-        expect(laid[1].x > laid[0].x + laid[0].width).to_be(True)
+    def it_finds_its_buttons_in_points_on_a_screen_with_two_pixels_a_point(tmp_path):
+        controls = _controls(tmp_path, design=False)
+        controls.scale = 2.0
+        pop = next(b for b in buttons(SIZE[1] / 2) if b.kind == "pops")
+        controls.press((pop.x + 20) * 2, (pop.y + 20) * 2, LEFT)
+        expect(controls.adding.placing).to_equal("pops")
+        controls.hover(80, 60)
+        expect(controls.pointer).to_equal((40.0, 30.0))
+
+    def it_stacks_its_tools_then_its_parts_down_the_left(tmp_path):
+        laid = buttons(SIZE[1])
+        expect([b.kind for b in laid][:5]).to_equal(["move", "rotate", "scale", "smooth", "walls"])
+        expect(all(b.x < 60 for b in laid)).to_be(True)
+        expect(laid[-1].y > 0).to_be(True)
+        expect(laid[4].tip).to_equal("Wall   1")
+
+
+def describe_smoothing_flipping_and_the_clipboard():
+    def it_rounds_the_corner_brushed_with_the_smoothing_tool(tmp_path):
+        controls = _controls(tmp_path, design=False)
+        controls.key("1")
+        for place in ((0.2, 0.3), (0.5, 0.3), (0.5, 0.5), (0.2, 0.3)):
+            controls.press(*_pixel(controls, place), LEFT)
+        controls.key("o")
+        controls.press(*_pixel(controls, (0.5, 0.3)), LEFT)
+        expect(len(controls.session.part("walls_1").shape.points) > 3).to_be(True)
+
+    def it_copies_and_pastes_the_picked_part_at_the_mouse(tmp_path):
+        controls = _controls(tmp_path)
+        controls.session.picked = "s_pop_left"
+        controls.key("c", is_accel=True)
+        controls.hover(*_pixel(controls, (0.7, 0.3)))
+        controls.key("v", is_accel=True)
+        pasted = controls.session.part(controls.session.picked)
+        expect((pasted.kind, round(pasted.shape.at[0], 1))).to_equal(("pops", 0.7))
+
+    def it_cuts_the_picked_part(tmp_path):
+        controls = _controls(tmp_path)
+        controls.session.picked = "s_pop_left"
+        controls.key("x", is_accel=True)
+        expect([p.name for p in controls.session.design.parts]).not_to_contain("s_pop_left")
+
+    def it_flips_the_picked_part_with_shift_h_and_v(tmp_path):
+        controls = _controls(tmp_path)
+        controls.session.picked = "s_star"
+        controls.key("h", is_shift=True)
+        expect(controls.session.part("s_star").shape.angle).to_equal(180.0)
+        controls.key("v", is_shift=True)
+        expect(controls.session.part("s_star").shape.angle).to_equal(180.0)
+        controls.key("h")
+        expect(controls.is_helping).to_be(False)

@@ -51,6 +51,34 @@ def resized(shape: Shape, times: float) -> Shape:
             return _spun(shape, 0.0, times)
 
 
+def mirrored(shape: Shape, is_across: bool) -> Shape:
+    """A shape flipped round its middle: left for right (``is_across``), or top for bottom.
+    A box's angle and a gate's way flip with it."""
+    match shape:
+        case Box(angle=angle):
+            return replace(shape, angle=_flipped_angle(angle, is_across))
+        case Line(way=float(way)):
+            return replace(_flipped(shape, is_across), way=_flipped_angle(way, is_across))
+        case Polygon() | Strip() | Line():
+            return _flipped(shape, is_across)
+        case Disc():
+            return shape                                # round: it looks the same
+
+
+def _flipped(shape: Polygon | Strip | Line, is_across: bool) -> Shape:
+    name = "ends" if isinstance(shape, Line) else "points"
+    spots = [world(point) for point in getattr(shape, name)]
+    xs, ys = [x for x, _ in spots], [y for _, y in spots]
+    across, up = min(xs) + max(xs), min(ys) + max(ys)        # twice the middle: it stays put
+    flipped = [(across - x, y) if is_across else (x, up - y) for x, y in spots]
+    return replace(shape, **{name: tuple(place(x, y) for x, y in flipped)})
+
+
+def _flipped_angle(angle: float, is_across: bool) -> float:
+    """An angle (degrees anticlockwise from right) flipped left for right, or top for bottom."""
+    return (180.0 - angle) % 360 if is_across else (-angle) % 360
+
+
 def _spun(shape: Polygon | Strip | Line, degrees: float, times: float) -> Shape:
     """A wall's, a ramp's or a gate's places turned and resized round their middle."""
     name = "ends" if isinstance(shape, Line) else "points"

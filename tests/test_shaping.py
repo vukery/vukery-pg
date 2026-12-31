@@ -6,7 +6,7 @@ from vukery.table.design import Box, Disc, Line, Polygon, Strip
 from vukery.testing import expect
 
 from vukery_pg.geometry import world
-from vukery_pg.shaping import railed, resized, snapped, turned
+from vukery_pg.shaping import mirrored, railed, resized, snapped, turned
 
 
 def _rounded(points):
@@ -57,3 +57,21 @@ def describe_a_drawn_wall():
     def it_mitres_a_corner_so_the_rail_keeps_its_thickness():
         rail = railed(((0.2, 0.3), (0.6, 0.3), (0.6, 0.5)), 0.02)
         expect(_rounded(rail)[1]).to_equal((0.59, 0.305))
+
+
+def describe_flipping():
+    def it_flips_a_wall_where_it_is():
+        wall = Polygon(((0.2, 0.3), (0.4, 0.3), (0.4, 0.4)))
+        expect(_rounded(mirrored(wall, is_across=True).points)).to_equal(
+            ((0.4, 0.3), (0.2, 0.3), (0.2, 0.4)),
+        )
+        expect(_rounded(mirrored(wall, is_across=False).points)).to_equal(
+            ((0.2, 0.4), (0.4, 0.4), (0.4, 0.3)),
+        )
+
+    def it_flips_a_boxs_angle_and_a_gates_way():
+        expect(mirrored(Box((0.5, 0.5), 0.05, 0.01, 30.0), is_across=True).angle).to_equal(150.0)
+        expect(mirrored(Box((0.5, 0.5), 0.05, 0.01, 30.0), is_across=False).angle).to_equal(330.0)
+        gate = mirrored(Line(((0.4, 0.5), (0.6, 0.5)), 0.01, 90.0), is_across=False)
+        expect(gate.way).to_equal(270.0)
+        expect(mirrored(Disc((0.5, 0.5), 0.04), is_across=True)).to_equal(Disc((0.5, 0.5), 0.04))

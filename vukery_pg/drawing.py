@@ -10,21 +10,22 @@ from vukery.table.design import Box, Design, Disc, Part
 
 from vukery_pg.camera import Camera
 from vukery_pg.geometry import Mesh, scene
-from vukery_pg.palette import BOTTOM, HIGH, NAMES, buttons
+from vukery_pg.palette import NAMES, WIDE
+from vukery_pg.toolbox import Toolbox
 
 NEAR, FAR = 0.01, 60.0        # widths: what the camera sees, from and to
 BACKGROUND = (0.08, 0.08, 0.11, 1.0)
 HELP = (
-    "add a part: choose it below (or 1 to 9). Walls and ramps are drawn: click each point, then "
-    "Enter. The others: click where they go   Esc: stop\n"
-    "drag a part to move, rotate or scale it, as the mode says: M move (a picked wall's points "
-    "too), R rotate, S scale   delete: remove it   G: snap, or not\n"
-    "drag the table (or right-drag): orbit   shift-drag: pan   scroll: zoom   arrows: orbit   "
-    "F: from the front   T: from above\n"
-    "⌘Z / ⇧⌘Z: undo / redo   ⌘S: save, and draw the maps   P: save, and play in vuk me   "
-    "H: this help"
+    "tools: M move, R rotate, S scale (drag a part), O smooth (brush a wall's corners)   "
+    "G: snap, or not\n"
+    "parts, 1 to 9: walls and ramps are drawn, a click a point, then Enter; the others go where "
+    "you click   Esc: stop   delete: remove\n"
+    "⌘C ⌘X ⌘V: copy, cut, paste at the mouse   ⇧H ⇧V: flip across, up and down   "
+    "⌘Z ⇧⌘Z: undo, redo\n"
+    "drag the table: orbit   shift-drag: pan   scroll: zoom   arrows: orbit   F: front   "
+    "T: above   ⌘S: save   P: play   H: help"
 )
-BUTTON, CHOSEN = (52, 52, 64), (226, 120, 40)    # a button's colour; the chosen one's
+BAND = (16, 16, 22, 200)      # behind the help and the status line
 SAYING = 4.0                  # seconds a status message shows
 WINDOW_BLOCK = "uniform WindowBlock { mat4 projection; mat4 view; } window;"
 LIT = f"""#version 330 core
@@ -140,45 +141,50 @@ class Renderer:
 
 
 class Hud:
-    """The help along the top, and what's picked and saved along the bottom."""
+    """The palette down the left (:mod:`vukery_pg.toolbox`), the help along the top, and
+    what's picked and saved along the bottom: each on a dark band, to read over the table."""
 
     def __init__(self) -> None:
         import pyglet
 
         self.batch: Any = pyglet.graphics.Batch()
+        behind, front = pyglet.graphics.Group(order=0), pyglet.graphics.Group(order=1)
         font: dict[str, Any] = {"font_size": 11, "color": (235, 235, 245, 255)}
         font["batch"] = self.batch
         self.help: Any = pyglet.text.Label(
-            HELP,
-            x=10,
-            y=0,
-            multiline=True,
-            width=1400,
-            anchor_y="top",
-            **font,
+            HELP, x=WIDE + 12, y=0, multiline=True, width=1400, anchor_y="top", group=front, **font,
         )
-        self.status: Any = pyglet.text.Label("", x=10, y=10, **font)
-        self.palette: Any = _palette(pyglet, font)
+        self.status: Any = pyglet.text.Label("", x=WIDE + 12, y=9, group=front, **font)
+        self.help_band, self.status_band = _bands(pyglet, self.batch, behind)
+        self.toolbox = Toolbox(self.batch, font)
 
     def draw(self, window: Any, controls: Any) -> None:
-        """Over the table, flat: the help, if it's showing, and the status line."""
+        """Over the table, flat: the palette, the help if it's showing, and the status line."""
         from pyglet.math import Mat4
 
-        width, height = window.get_size()
+        pixels = window.get_size()
+        width, height = pixels[0] / controls.scale, pixels[1] / controls.scale   # points
         window.projection = Mat4.orthogonal_projection(0, width, 0, height, -255, 255)
         window.view = Mat4()
-        self.help.y, self.help.width = height - 10, max(200, width - 20)
-        self.help.visible = controls.is_helping
+        self._bands(width, height, controls.is_helping)
         self.status.text = status(controls)
-        self._lay_out(width, {controls.adding.kind, controls.session.mode})
+        lit = {controls.adding.kind, controls.session.mode}
+        self.toolbox.draw(height, lit, controls.pointer)
         self.batch.draw()
 
-    def _lay_out(self, width: float, lit: set[str | None]) -> None:
-        """The palette's buttons across the window: the part being added, and the mode, lit."""
-        for button, (back, words) in zip(buttons(width), self.palette, strict=True):
-            back.x, back.width = button.x, button.width
-            back.color = CHOSEN if button.kind in lit else BUTTON
-            words.x = button.x + button.width / 2
+    def _bands(self, width: float, height: float, is_helping: bool) -> None:
+        """The help, and the bands behind it and the status line, as wide as the window."""
+        self.help.y, self.help.width = height - 10, max(200, width - WIDE - 24)
+        self.help.visible = self.help_band.visible = is_helping
+        self.help_band.width = self.status_band.width = width - WIDE
+        self.help_band.height = self.help.content_height + 18
+        self.help_band.y = height - self.help_band.height
+
+def _bands(pyglet: Any, batch: Any, group: Any) -> tuple[Any, Any]:
+    """The dark bands behind the help and behind the status line."""
+    band: dict[str, Any] = {"color": BAND, "batch": batch, "group": group}
+    rectangle = pyglet.shapes.Rectangle
+    return rectangle(WIDE, 0, 1, 1, **band), rectangle(WIDE, 0, 1, 30, **band)
 
 
 def status(controls: Any) -> str:
@@ -199,10 +205,11 @@ def _adding(controls: Any) -> str:
     """What to do next, adding a part: or nothing, if one isn't being added."""
     adding = controls.adding
     if adding.placing:
-        return f"adding a {NAMES[adding.placing]}: click the playfield where it goes (Esc: stop)"
+        kind = NAMES[adding.placing].lower()
+        return f"adding a {kind}: click the playfield where it goes (Esc: stop)"
     if adding.pen is None:
         return ""
-    kind = NAMES[adding.pen.kind]
+    kind = NAMES[adding.pen.kind].lower()
     done = "Enter: finish" + (", or click the first point to close it" if kind == "wall" else "")
     steps = f"click to put down each point   {done}   delete: undo a point   Esc: stop"
     return f"drawing a {kind}: {steps}"
@@ -218,21 +225,6 @@ def described(part: Part) -> str:
             return f"{named}  at {x:.3f}, {y:.3f}  radius {radius:.3f}"
         case _:
             return named
-
-
-def _palette(pyglet: Any, font: dict[str, Any]) -> list[tuple[Any, Any]]:
-    """A button for each kind: its background, behind, and its words, laid out as drawn."""
-    behind = pyglet.graphics.Group(order=0)
-    front = pyglet.graphics.Group(order=1)
-    made: list[tuple[Any, Any]] = []
-    for button in buttons(1280):
-        back = pyglet.shapes.Rectangle(0, BOTTOM, 1, HIGH, batch=font["batch"], group=behind)
-        words = pyglet.text.Label(
-            button.words, y=BOTTOM + HIGH / 2, anchor_x="center", anchor_y="center",
-            group=front, **font,
-        )
-        made.append((back, words))
-    return made
 
 
 def _look(window: Any, camera: Camera) -> None:

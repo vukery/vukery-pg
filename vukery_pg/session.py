@@ -31,7 +31,8 @@ from vukery.table.maps import maps
 
 from vukery_pg.geometry import world
 from vukery_pg.handling import Drag, handled
-from vukery_pg.shaping import GRID, apart, corners, middle, moved, snapped
+from vukery_pg.shaping import GRID, apart, corners, middle, mirrored, moved, snapped
+from vukery_pg.smoothing import rounded, sharp_corners
 
 REACH = 0.03                  # widths: this near a part or a point, a press takes it
 HEADING = "The table's design: vuk playground and vuk out draw its maps from it."
@@ -111,6 +112,25 @@ class Session:
         shape = handled(old.shape, Drag(grab.at, to, grab.point), self.mode, self.grid)
         shape = moved(shape, 0.0, 0.0, None)                    # kept on the table
         self._edit(_with(grab.start, replace(old, shape=shape)), is_drag=True)
+
+    def smooth(self, at: Point, level: str = "playfield") -> str | None:
+        """The sharp corners near a place on a level rounded, as one edit: the name of the
+        part they're on (picked), if there were any."""
+        for part in (p for p in self.design.parts if p.level == level):
+            corners_ = sharp_corners(part.shape, at)
+            if corners_ and isinstance(part.shape, Polygon | Strip):
+                shape = rounded(part.shape, corners_)
+                self._edit(_with(self.design, replace(part, shape=shape)))
+                self.picked = part.name
+                return part.name
+        return None
+
+    def flip(self, is_across: bool) -> None:
+        """The picked part flipped round its middle: left for right, or top for bottom."""
+        if self.picked is not None:
+            part = self.part(self.picked)
+            shape = moved(mirrored(part.shape, is_across), 0.0, 0.0, None)
+            self._edit(_with(self.design, replace(part, shape=shape)))
 
     def release(self) -> None:
         """Let go of what's taken."""

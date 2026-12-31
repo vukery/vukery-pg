@@ -1,11 +1,14 @@
 """The keys, by name, as the controls' edits and the camera's moves. Plain Python.
 
-- **M**, **R** and **S** choose what dragging a part does: move it, rotate it, scale it.
+- **M**, **R**, **S** and **O** choose the tool: dragging a part moves it, rotates it or
+  scales it; brushing over a wall's corners rounds them.
 - **1 to 9** choose a part to add; **Enter** finishes a wall or a ramp being drawn; **Esc**
   stops adding, and lets go of the picked part. **Delete** removes the picked part, or takes
   back the pen's last point.
 - **G** snaps to the grid, or stops. **The arrows** orbit the table; **F** looks from the
   front, **T** from straight above.
+- **⌘C**, **⌘X** and **⌘V** copy, cut and paste the picked part, pasted where the mouse is.
+  **⇧H** flips it left for right, **⇧V** top for bottom.
 - **⌘Z** undoes, **⇧⌘Z** redoes (Ctrl on Linux); **⌘S** saves; **P** saves and plays.
   **H** hides the help.
 """
@@ -24,11 +27,19 @@ ACCEL: dict[tuple[str, bool], Action] = {
     ("z", False): lambda c: c.session.undo(),
     ("z", True): lambda c: c.session.redo(),
     ("s", False): lambda c: c.save(),
+    ("c", False): lambda c: c.clipboard.copy(),
+    ("x", False): lambda c: c.clipboard.cut(),
+    ("v", False): lambda c: c.clipboard.paste(c.mouse_at),
+}
+SHIFTED: dict[str, Action] = {
+    "h": lambda c: c.session.flip(is_across=True),
+    "v": lambda c: c.session.flip(is_across=False),
 }
 PLAIN: dict[str, Action] = {
     "m": lambda c: c.choose("move"),
     "r": lambda c: c.choose("rotate"),
     "s": lambda c: c.choose("scale"),
+    "o": lambda c: c.choose("smooth"),
     "enter": lambda c: c.finish(),
     "delete": lambda c: c.delete(),
     "g": lambda c: c.snap(),
@@ -50,6 +61,9 @@ def pressed(controls: Controls, name: str, is_accel: bool, is_shift: bool) -> No
     if name.isdigit() and name != "0" and not is_accel:
         controls.choose(KINDS[int(name) - 1])
         return
-    action = ACCEL.get((name, is_shift)) if is_accel else PLAIN.get(name)
+    if is_accel:
+        action = ACCEL.get((name, is_shift))
+    else:
+        action = (SHIFTED.get(name) if is_shift else None) or PLAIN.get(name)
     if action is not None:
         action(controls)

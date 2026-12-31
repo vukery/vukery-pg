@@ -27,6 +27,7 @@ from vukery.table.design import Design, Point
 
 from vukery_pg.adding import Adding
 from vukery_pg.camera import Camera
+from vukery_pg.clipboard import Clipboard
 from vukery_pg.drawing import Hud, Renderer
 from vukery_pg.geometry import LEVEL
 from vukery_pg.handling import MODES
@@ -56,6 +57,7 @@ def attach(window: Any, game_dir: Path) -> None:
     given only weakly, so the window keeps them too: else they'd go at once, and nothing
     would draw."""
     controls = Controls(Session(game_dir), game_dir, window.get_size)
+    controls.scale = getattr(window, "scale", 1.0)
     window.handlers = _Handlers(window, controls, Renderer(game_dir), Hud())
     window.push_handlers(window.handlers)
 
@@ -67,7 +69,10 @@ class Controls:
         self.session, self.game_dir, self.size = session, game_dir, size
         self.camera = Camera()
         self.adding = Adding(session)
+        self.clipboard = Clipboard(session)
         self.mouse_at: Point | None = None
+        self.pointer: tuple[float, float] = (0.0, 0.0)    # in points, as the palette's laid out
+        self.scale = 1.0              # pixels a point: 2 on a Retina screen
         self.grabbed_level = "playfield"
         self.is_helping = True
         self.said, self.said_at = "", 0.0
@@ -82,11 +87,13 @@ class Controls:
         the playfield."""
         if button != LEFT:
             return
-        if kind := chosen(x, y, self.size()[0]):
+        if kind := chosen(x / self.scale, y / self.scale, self.size()[1] / self.scale):
             self.choose(kind)
         elif self.adding.kind:
             at = self.camera.on(x, y, self.size())
             self._added(self.adding.click(at) if at else None)
+        elif self.session.mode == "smooth":
+            self._smooth(x, y)
         else:
             self._take(x, y)
 
@@ -121,6 +128,13 @@ class Controls:
             self.say(f"added {name}")
         return name
 
+    def _smooth(self, x: float, y: float) -> None:
+        """The sharp corners under the mouse rounded: on the highest level with any."""
+        for level, height in reversed(self._heights()):
+            at = self.camera.on(x, y, self.size(), height)
+            if at is not None and self.session.smooth(at, level):
+                return
+
     def _take(self, x: float, y: float) -> None:
         for level, height in reversed(self._heights()):
             at = self.camera.on(x, y, self.size(), height)
@@ -130,8 +144,11 @@ class Controls:
 
     def drag(self, x: float, y: float, moved: tuple[float, float], held: tuple[int, int]) -> None:
         """The mouse dragged ``moved`` pixels, with ``held`` its buttons and modifiers: the
-        left button moves what's taken; else, and with the other buttons, the camera."""
-        if held[0] & LEFT and self.session.grab is not None:
+        left button moves what's taken, or smooths (brushing); else, and with the other
+        buttons, the camera."""
+        if held[0] & LEFT and self.session.mode == "smooth":
+            self._smooth(x, y)
+        elif held[0] & LEFT and self.session.grab is not None:
             height = dict(self._heights())[self.grabbed_level]
             if at := self.camera.on(x, y, self.size(), height):
                 self.session.drag(at)
@@ -151,6 +168,7 @@ class Controls:
     def hover(self, x: float, y: float) -> None:
         """Where the mouse is over the playfield: where a part's added."""
         self.mouse_at = self.camera.on(x, y, self.size())
+        self.pointer = (x / self.scale, y / self.scale)
 
     def key(self, name: str, is_accel: bool = False, is_shift: bool = False) -> None:
         """A key, by its name (``"1"``, ``"z"``, ``"delete"``); ``is_accel``: with ⌘ (Ctrl
@@ -249,7 +267,7 @@ def _key_names() -> dict[int, str]:
     named = {key.BACKSPACE: "delete", key.DELETE: "delete", key.ESCAPE: "escape"}
     named |= {key.ENTER: "enter", key.RETURN: "enter"}
     named |= {key.LEFT: "left", key.RIGHT: "right", key.UP: "up", key.DOWN: "down"}
-    letters = {getattr(key, letter.upper()): letter for letter in "zsptfhrgm"}
+    letters = {getattr(key, letter.upper()): letter for letter in "zsptfhrgmocxv"}
     return {**digits, **named, **letters}
 
 
