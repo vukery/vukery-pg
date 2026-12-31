@@ -75,6 +75,12 @@ class Camera:
         along = (height - ez) / wz
         return place(ex + wx * along, ey + wy * along)
 
+    def front(self) -> None:
+        """From the front, where the player stands, as it opens."""
+        fresh = Camera()
+        self.target, self.yaw, self.pitch = fresh.target, fresh.yaw, fresh.pitch
+        self.distance = fresh.distance
+
     def top_down(self) -> None:
         """Straight down over the whole table, the right way up."""
         self.target, self.yaw, self.pitch, self.distance = (0.5, 1.0, 0.0), 0.0, HIGHEST, 2.8

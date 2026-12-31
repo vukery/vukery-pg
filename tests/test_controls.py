@@ -62,6 +62,15 @@ def describe_the_mouse():
         controls.drag(400, 300, (0, 100), (RIGHT, SHIFT))
         expect(controls.camera.target[1] < 1.0).to_be(True)
 
+    def it_orbits_and_pans_when_dragged_from_where_nothing_is(tmp_path):
+        controls = _controls(tmp_path)
+        x, y = _pixel(controls, (0.5, 0.3))
+        controls.press(x, y, LEFT)
+        controls.drag(x + 50, y, (50, 0), (LEFT, 0))
+        expect(controls.camera.yaw).to_equal(15.0)
+        controls.drag(x + 50, y + 100, (0, 100), (LEFT, SHIFT))
+        expect(controls.camera.target[1] < 1.0).to_be(True)
+
     def it_ignores_a_right_press(tmp_path):
         controls = _controls(tmp_path)
         controls.press(*_pixel(controls, (0.33, 0.69)), RIGHT)
@@ -122,7 +131,35 @@ def describe_the_keys():
     def it_says_whats_picked_and_whether_its_saved(tmp_path):
         controls = _controls(tmp_path)
         controls.session.picked = "s_meteor_1"
-        expect(status(controls)).to_equal("s_meteor_1 (drop targets, playfield)   saved")
+        expect(status(controls)).to_equal(
+            "s_meteor_1 (drop targets, playfield)  at 0.580, 0.470  270°  0.055 × 0.028   saved",
+        )
+
+    def it_turns_and_resizes_the_picked_part_by_steps_while_snapping(tmp_path):
+        controls = _controls(tmp_path)
+        controls.session.picked = "s_meteor_1"
+        controls.key("r")
+        controls.key("r")
+        controls.key("r", is_shift=True)
+        controls.key("equal")
+        box = controls.session.part("s_meteor_1").shape
+        expect((box.angle, round(box.width, 4))).to_equal((285.0, 0.0605))
+
+    def it_turns_by_a_degree_when_not_snapping(tmp_path):
+        controls = _controls(tmp_path)
+        controls.session.picked = "s_meteor_1"
+        controls.key("g")
+        controls.key("r")
+        expect(controls.session.part("s_meteor_1").shape.angle).to_equal(271.0)
+        expect(status(controls)).to_contain("not snapping (G)")
+
+    def it_orbits_with_the_arrows_and_looks_from_the_front_again(tmp_path):
+        controls = _controls(tmp_path)
+        controls.key("left")
+        controls.key("down")
+        expect(controls.camera.yaw).to_equal(350.0)
+        controls.key("f")
+        expect((controls.camera.yaw, controls.camera.pitch)).to_equal((0.0, 55.0))
 
 
 def describe_the_palette():

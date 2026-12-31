@@ -12,11 +12,14 @@ from vukery_pg.session import KINDS, Session
 COMETS = Path(__file__).parents[2] / "vukery" / "tests" / "table" / "comets_design.yaml"
 
 
-def _comets(tmp_path):
+def _comets(tmp_path, grid=None):
+    """Comet Chasers' design, being edited: with no grid, unless one's given."""
     table = tmp_path / "assets" / "table"
     table.mkdir(parents=True)
     shutil.copy(COMETS, table / "design.yaml")
-    return Session(tmp_path)
+    session = Session(tmp_path)
+    session.grid = grid
+    return session
 
 
 def describe_picking_a_part():
@@ -68,6 +71,37 @@ def describe_dragging():
             session.drag((x, 0.69))
         session.release()
         session.undo()
+        expect(session.design).to_be(before)
+
+
+def describe_snapping():
+    def it_moves_a_part_so_its_middle_lands_on_the_grid(tmp_path):
+        session = _comets(tmp_path, grid=0.025)
+        session.press((0.33, 0.69))
+        session.drag((0.341, 0.69))
+        expect(session.part("s_pop_left").shape.at).to_equal((0.35, 0.6875))
+
+    def it_adds_a_part_on_the_grid(tmp_path):
+        session = Session(tmp_path)
+        session.add("pops", (0.512, 0.497))
+        expect(session.part("pops_1").shape.at).to_equal((0.5, 0.5))
+
+
+def describe_turning_and_resizing():
+    def it_turns_and_resizes_the_picked_part_as_one_edit_each(tmp_path):
+        session = _comets(tmp_path)
+        session.picked = "s_spinner"
+        session.turn(30.0)
+        session.resize(2.0)
+        spinner = session.part("s_spinner").shape
+        expect((spinner.angle, spinner.width)).to_equal((300.0, 0.16))
+        session.undo()
+        expect(session.part("s_spinner").shape.width).to_equal(0.08)
+
+    def it_does_nothing_with_nothing_picked(tmp_path):
+        session = _comets(tmp_path)
+        before = session.design
+        session.turn(30.0)
         expect(session.design).to_be(before)
 
 

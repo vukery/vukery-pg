@@ -30,6 +30,7 @@ from vukery.table.design import (
 from vukery.table.maps import maps
 
 from vukery_pg.geometry import world
+from vukery_pg.shaping import GRID, resized, snapped, turned
 
 REACH = 0.03                  # widths: this near a part or a point, a press takes it
 HEADING = "The table's design: vuk playground and vuk out draw its maps from it."
@@ -72,6 +73,7 @@ class Session:
         self.saved = self.history[-1]
         self.picked: str | None = None
         self.grab: Grab | None = None
+        self.grid: float | None = GRID
 
     @property
     def design(self) -> Design:
@@ -101,8 +103,11 @@ class Session:
         if self.grab is None:
             return
         grab = self.grab
-        dx, dy = to[0] - grab.at[0], to[1] - grab.at[1]
         old = next(part for part in grab.start.parts if part.name == grab.name)
+        was = _middle(old.shape) if grab.point is None else corners(old.shape)[grab.point]
+        moving = (was[0] + to[0] - grab.at[0], was[1] + to[1] - grab.at[1])
+        landed = snapped(moving, self.grid)
+        dx, dy = landed[0] - was[0], landed[1] - was[1]
         shape = moved(old.shape, dx, dy, grab.point)
         self._edit(_with(grab.start, replace(old, shape=shape)), is_drag=True)
 
@@ -120,8 +125,22 @@ class Session:
     def sketch(self, kind: str, at: Point, level: str = "playfield") -> Part:
         """The part :meth:`add` would add, not added: to show where it would go."""
         name = _unused(self.design, kind)
-        shape = moved(NEW[kind](at), 0.0, 0.0, None)            # kept on the table
+        shape = moved(NEW[kind](snapped(at, self.grid)), 0.0, 0.0, None)   # kept on the table
         return Part(name, kind, name if kind == "ramps" else level, shape)
+
+    def turn(self, degrees: float) -> None:
+        """The picked part turned ``degrees`` round its middle, anticlockwise."""
+        self._reshape(lambda shape: turned(shape, degrees))
+
+    def resize(self, times: float) -> None:
+        """The picked part made ``times`` as big."""
+        self._reshape(lambda shape: resized(shape, times))
+
+    def _reshape(self, change: Callable[[Shape], Shape]) -> None:
+        if self.picked is not None:
+            part = self.part(self.picked)
+            shape = moved(change(part.shape), 0.0, 0.0, None)  # kept on the table
+            self._edit(_with(self.design, replace(part, shape=shape)))
 
     def remove(self) -> None:
         """The picked part, taken away."""
@@ -216,7 +235,7 @@ def _shifted(shape: Shape, dx: float, dy: float, point: int | None) -> Shape:
     value = getattr(shape, name)
     places: tuple[Point, ...] = (value,) if name == "at" else value
     shifted = tuple(
-        (x + dx, y + dy) if point is None or index == point else (x, y)
+        (round(x + dx, 10), round(y + dy, 10)) if point is None or index == point else (x, y)
         for index, (x, y) in enumerate(places)
     )
     return replace(shape, **{name: shifted[0] if name == "at" else shifted})

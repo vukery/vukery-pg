@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from vukery.core.assets import artwork
-from vukery.table.design import Design
+from vukery.table.design import Box, Design, Disc, Part
 
 from vukery_pg.camera import Camera
 from vukery_pg.geometry import Mesh, scene
@@ -15,12 +15,13 @@ from vukery_pg.palette import BOTTOM, HIGH, NAMES, buttons
 NEAR, FAR = 0.01, 60.0        # widths: what the camera sees, from and to
 BACKGROUND = (0.08, 0.08, 0.11, 1.0)
 HELP = (
-    "to add a part: choose it below (or press 1 to 9), and click the playfield where it goes   "
-    "Esc: stop\n"
-    "drag: move a part, or a picked wall's point   delete: remove the picked part   "
-    "right-drag: orbit   shift+right-drag: pan   scroll: zoom\n"
+    "add a part: choose it below (or press 1 to 9), then click where it goes   Esc: stop\n"
+    "drag a part to move it, or a picked wall's point   R / ⇧R: turn it   = / -: resize it   "
+    "delete: remove it   G: snap to the grid, or not\n"
+    "drag the table (or right-drag): orbit   shift-drag: pan   scroll: zoom   arrows: orbit   "
+    "F: from the front   T: from above\n"
     "⌘Z / ⇧⌘Z: undo / redo   ⌘S: save, and draw the maps   P: save, and play in vuk me   "
-    "T: from above   H: this help"
+    "H: this help"
 )
 BUTTON, CHOSEN = (52, 52, 64), (226, 120, 40)    # a button's colour; the chosen one's
 SAYING = 4.0                  # seconds a status message shows
@@ -57,11 +58,22 @@ void main() {{
     uv = corner;
 }}
 """
+# the grid, over the picture: lines ``spacing`` widths apart (none, at 0), a pixel wide however
+# near they're seen
 FLOOR_FRAGMENT = """#version 330 core
 in vec2 uv;
 out vec4 drawn;
 uniform sampler2D picture;
-void main() { drawn = texture(picture, uv); }
+uniform float spacing;
+void main() {
+    drawn = texture(picture, uv);
+    if (spacing > 0.0) {
+        vec2 across = vec2(uv.x, uv.y * 2.0) / spacing;
+        vec2 off = abs(fract(across - 0.5) - 0.5) / fwidth(across);
+        float line = 1.0 - min(min(off.x, off.y), 1.0);
+        drawn.rgb = mix(drawn.rgb, vec3(1.0), line * 0.35);
+    }
+}
 """
 # the floor: two triangles, the table's width and its length, a little under the parts
 GROUND = (0, 0, -0.001, 1, 0, -0.001, 1, 2, -0.001, 0, 0, -0.001, 1, 2, -0.001, 0, 2, -0.001)
@@ -94,11 +106,13 @@ class Renderer:
         self.parts = _vertices(self.lit, mesh) if mesh.count else None
         self.shown = (design, picked)
 
-    def draw(self, window: Any, camera: Camera) -> None:
-        """The floor and the parts, as the camera sees them."""
+    def draw(self, window: Any, camera: Camera, grid: float | None) -> None:
+        """The floor, with the grid if there's one, and the parts, as the camera sees them."""
         from pyglet import gl
 
         _look(window, camera)
+        self.floor.use()
+        self.floor["spacing"] = grid or 0.0
         gl.glEnable(gl.GL_DEPTH_TEST)
         gl.glEnable(gl.GL_BLEND)
         gl.glBlendFunc(gl.GL_SRC_ALPHA, gl.GL_ONE_MINUS_SRC_ALPHA)
@@ -167,11 +181,23 @@ def status(controls: Any) -> str:
     session = controls.session
     if controls.placing:
         return f"adding a {NAMES[controls.placing]}: click the playfield where it goes (Esc: stop)"
-    picked = session.part(session.picked) if session.picked else None
-    part = f"{picked.name} ({picked.kind.replace('_', ' ')}, {picked.level})" if picked else ""
+    part = described(session.part(session.picked)) if session.picked else ""
     saved = "changed: ⌘S to save" if session.is_changed else "saved"
+    grid = "" if session.grid else "not snapping (G)"
     said = controls.said if time.monotonic() - controls.said_at < SAYING else ""
-    return "   ".join(words for words in (part, saved, said) if words)
+    return "   ".join(words for words in (part, saved, grid, said) if words)
+
+
+def described(part: Part) -> str:
+    """A part: its name, kind and level, where it is, and how it's turned and how big."""
+    named = f"{part.name} ({part.kind.replace('_', ' ')}, {part.level})"
+    match part.shape:
+        case Box((x, y), width, depth, angle):
+            return f"{named}  at {x:.3f}, {y:.3f}  {angle:.0f}°  {width:.3f} × {depth:.3f}"
+        case Disc((x, y), radius):
+            return f"{named}  at {x:.3f}, {y:.3f}  radius {radius:.3f}"
+        case _:
+            return named
 
 
 def _palette(pyglet: Any, font: dict[str, Any]) -> list[tuple[Any, Any]]:

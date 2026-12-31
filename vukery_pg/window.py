@@ -3,15 +3,14 @@ and keys turned into edits (:mod:`vukery_pg.session`) and the camera's moves
 (:mod:`vukery_pg.camera`).
 
 - **Drag** a part to move it; a picked wall's, slingshot's, ramp's or gate's point to move just
-  that point. **Right-drag** orbits, **shift and right-drag** (or the middle button) pans, and
-  the **scroll wheel** zooms.
+  that point. It snaps to the grid, shown while it moves. **Drag** where there's no part (or
+  **right-drag**) orbits, **shift and drag** (or the middle button) pans, and the **scroll
+  wheel** zooms: a trackpad needs no second button.
 - **The palette** along the bottom (or **1 to 9**) chooses a part to add: a wall, a slingshot,
   a pop bumper, a target, a drop target, a rollover, a spinner, a gate or a ramp. It follows
-  the mouse until a **click** on the playfield places it; **Esc** stops. **Delete** removes
-  the picked part.
-- **⌘Z** undoes, **⇧⌘Z** redoes (Ctrl on Linux). **⌘S** saves the design and draws its maps.
-  **P** saves and plays the game in vuk me. **T** looks from straight above. **H** hides
-  the help.
+  the mouse until a **click** on the playfield places it; **Esc** stops.
+- The keys (:mod:`vukery_pg.keys`) turn, resize and remove the picked part, snap or don't,
+  move the camera, undo, save and play.
 
 As vuk me's dashboard does, it imports pyglet only as the window opens, and keeps what pyglet
 makes as ``Any``: the editing (:class:`Controls`) is plain Python, and specced without one.
@@ -28,8 +27,10 @@ from vukery.table.design import Design, Point
 from vukery_pg.camera import Camera
 from vukery_pg.drawing import Hud, Renderer
 from vukery_pg.geometry import LEVEL
+from vukery_pg.keys import pressed
 from vukery_pg.palette import chosen
-from vukery_pg.session import KINDS, Session
+from vukery_pg.session import Session
+from vukery_pg.shaping import GRID, SIZE, TURN
 
 TITLE = "vuk playground"
 LEFT, MIDDLE, RIGHT = 1, 2, 4  # pyglet's mouse buttons
@@ -105,8 +106,8 @@ class Controls:
 
     def drag(self, x: float, y: float, moved: tuple[float, float], held: tuple[int, int]) -> None:
         """The mouse dragged ``moved`` pixels, with ``held`` its buttons and modifiers: the
-        left button moves what's taken, the others the camera."""
-        if held[0] & LEFT:
+        left button moves what's taken; else, and with the other buttons, the camera."""
+        if held[0] & LEFT and self.session.grab is not None:
             height = dict(self._heights())[self.grabbed_level]
             if at := self.camera.on(x, y, self.size(), height):
                 self.session.drag(at)
@@ -115,12 +116,12 @@ class Controls:
         self.hover(x, y)
 
     def _turn(self, moved: tuple[float, float], held: tuple[int, int]) -> None:
-        """Shift and the right button (or the middle one) pans; the right one orbits."""
+        """With shift (or the middle button) it pans; else it orbits."""
         (dx, dy), (buttons, modifiers) = moved, held
-        if buttons & MIDDLE or (buttons & RIGHT and modifiers & SHIFT):
+        if buttons & MIDDLE or modifiers & SHIFT:
             step = self.camera.distance / max(1, self.size()[1])
             self.camera.pan(-dx * step, -dy * step)
-        elif buttons & RIGHT:
+        else:
             self.camera.orbit(dx * ORBIT, -dy * ORBIT)
 
     def hover(self, x: float, y: float) -> None:
@@ -129,37 +130,28 @@ class Controls:
 
     def key(self, name: str, is_accel: bool = False, is_shift: bool = False) -> None:
         """A key, by its name (``"1"``, ``"z"``, ``"delete"``); ``is_accel``: with ⌘ (Ctrl
-        on Linux) held."""
-        if name.isdigit() and name != "0" and not is_accel:
-            self.choose(KINDS[int(name) - 1])
-        elif is_accel:
-            self._accel(name, is_shift)
-        else:
-            self._plain(name)
+        on Linux) held. See :mod:`vukery_pg.keys`."""
+        pressed(self, name, is_accel, is_shift)
 
-    def _accel(self, name: str, is_shift: bool) -> None:
-        match name:
-            case "z":
-                self.session.redo() if is_shift else self.session.undo()
-            case "s":
-                self.save()
-            case _:
-                pass
+    def turn(self, way: int) -> None:
+        """The picked part turned: anticlockwise (``way`` 1) or clockwise (-1)."""
+        self.session.turn(way * (TURN if self.session.grid else 1.0))
 
-    def _plain(self, name: str) -> None:
-        plain = {
-            "delete": self.session.remove,
-            "p": self.play,
-            "t": self.camera.top_down,
-            "h": self._toggle_help,
-            "escape": self._let_go,
-        }
-        plain.get(name, lambda: None)()
+    def resize(self, way: int) -> None:
+        """The picked part made bigger (``way`` 1) or smaller (-1)."""
+        self.session.resize((SIZE if self.session.grid else 1.02) ** way)
 
-    def _toggle_help(self) -> None:
+    def snap(self) -> None:
+        """Snapping to the grid, or not, whichever it wasn't."""
+        self.session.grid = None if self.session.grid else GRID
+        self.say("snapping to the grid" if self.session.grid else "not snapping")
+
+    def help(self) -> None:
+        """The help shown, or hidden."""
         self.is_helping = not self.is_helping
 
-    def _let_go(self) -> None:
+    def let_go(self) -> None:
+        """Nothing picked, and nothing being added."""
         self.session.picked, self.placing = None, None
 
     def save(self) -> None:
@@ -219,7 +211,9 @@ class _Handlers:
         controls = self.controls
         self.window.clear()
         self.renderer.show(*controls.shown())
-        self.renderer.draw(self.window, controls.camera)
+        is_moving = controls.placing or controls.session.grab
+        grid = controls.session.grid if is_moving else None     # shown only while it snaps
+        self.renderer.draw(self.window, controls.camera, grid)
         self.hud.draw(self.window, controls)
 
     def on_close(self) -> bool:
@@ -242,7 +236,9 @@ def _key_names() -> dict[int, str]:
 
     digits = {getattr(key, f"_{n}"): str(n) for n in range(1, 10)}
     named = {key.BACKSPACE: "delete", key.DELETE: "delete", key.ESCAPE: "escape"}
-    letters = {getattr(key, letter.upper()): letter for letter in "zspth"}
+    named |= {key.EQUAL: "equal", key.PLUS: "equal", key.MINUS: "minus"}
+    named |= {key.LEFT: "left", key.RIGHT: "right", key.UP: "up", key.DOWN: "down"}
+    letters = {getattr(key, letter.upper()): letter for letter in "zsptfhrg"}
     return {**digits, **named, **letters}
 
 
