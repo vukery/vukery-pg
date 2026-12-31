@@ -39,12 +39,18 @@ def edit(game_dir: Path) -> int:
     """The editor, open on the game in ``game_dir`` until its window is closed."""
     import pyglet
 
-    window = _open(game_dir)
-    controls = Controls(Session(game_dir), game_dir, window.get_size)
-    renderer, hud = Renderer(game_dir), Hud()
-    window.push_handlers(_Handlers(window, controls, renderer, hud))
+    attach(_open(game_dir), game_dir)
     pyglet.app.run()
     return 0
+
+
+def attach(window: Any, game_dir: Path) -> None:
+    """The window's events handed to the editor's controls. pyglet holds the handlers it's
+    given only weakly, so the window keeps them too: else they'd go at once, and nothing
+    would draw."""
+    controls = Controls(Session(game_dir), game_dir, window.get_size)
+    window.handlers = _Handlers(window, controls, Renderer(game_dir), Hud())
+    window.push_handlers(window.handlers)
 
 
 class Controls:

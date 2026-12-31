@@ -24,6 +24,18 @@ def window(tmp_path):
 
 
 def describe_the_window():
+    def it_keeps_its_handlers_and_draws_with_them(tmp_path, window):
+        import gc
+
+        from vukery_pg.window import attach
+
+        _, opened = window
+        attach(opened, tmp_path)
+        gc.collect()
+        opened.draw(0)
+        opened.dispatch_pending_events()
+        expect(opened.handlers.renderer.shown is not None).to_be(True)
+
     def it_draws_the_table_and_its_parts(tmp_path, window):
         from vukery_pg.drawing import Hud, Renderer
         from vukery_pg.session import Session
