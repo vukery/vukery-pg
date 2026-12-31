@@ -38,10 +38,11 @@ REACH = 0.03                  # widths: this near a part or a point, a press tak
 HEADING = "The table's design: vuk playground and vuk out draw its maps from it."
 # a new part of each kind, round where it's put: its places, in widths from the mouse
 POST = ((-0.01, -0.03), (0.01, -0.03), (0.01, 0.03), (-0.01, 0.03))
-SLING = ((-0.04, 0.1), (-0.04, -0.02), (0.04, -0.06))
+SLING = ((-0.04, 0.1), (-0.04, -0.02), (0.04, -0.06))   # its face: first point to last
+POSTS = 0.02                  # widths: a new slingshot's corners rounded, round its posts
 NEW: dict[str, Callable[[Point], Shape]] = {
     "walls": lambda at: Polygon(_around(at, POST)),
-    "slingshots": lambda at: Polygon(_around(at, SLING)),
+    "slingshots": lambda at: rounded(Polygon(_around(at, SLING)), [0, 1, 2], POSTS),
     "pops": lambda at: Disc(at, 0.04),
     "targets": lambda at: Box(at, 0.05, 0.012, 270.0),
     "drop_targets": lambda at: Box(at, 0.05, 0.012, 270.0),

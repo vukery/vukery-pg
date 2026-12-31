@@ -39,10 +39,10 @@ def sharp_corners(shape: Shape, at: Point) -> list[int]:
     ]
 
 
-def rounded(shape: Polygon | Strip, indices: list[int]) -> Polygon | Strip:
-    """The shape with the corners at ``indices`` rounded into arcs."""
+def rounded(shape: Polygon | Strip, indices: list[int], radius: float = RADIUS) -> Polygon | Strip:
+    """The shape with the corners at ``indices`` rounded into arcs, ``radius`` widths round."""
     spots = [world(point) for point in shape.points]
-    arcs = {index: _arc(spots, index) for index in indices}
+    arcs = {index: _arc(spots, index, radius) for index in indices}
     points = tuple(
         place(*spot)
         for index, corner in enumerate(spots)
@@ -58,13 +58,13 @@ def _turn(spots: list[Spot], index: int) -> float:
     return 180.0 - math.degrees(math.acos(max(-1.0, min(1.0, ux * vx + uy * vy))))
 
 
-def _arc(spots: list[Spot], index: int) -> list[Spot]:
+def _arc(spots: list[Spot], index: int, round_: float) -> list[Spot]:
     """The corner at ``index`` as an arc, from the side before it round to the side after."""
     before, corner, after = _around(spots, index)
     (ux, uy), (vx, vy) = _unit(corner, before), _unit(corner, after)
     half = math.acos(max(-1.0, min(1.0, ux * vx + uy * vy))) / 2
     room = ROOM * min(math.dist(corner, before), math.dist(corner, after))
-    along = min(RADIUS / math.tan(half), room)
+    along = min(round_ / math.tan(half), room)
     radius = along * math.tan(half)
     wx, wy = _unit((0.0, 0.0), (ux + vx, uy + vy))
     centre = (corner[0] + wx * radius / math.sin(half), corner[1] + wy * radius / math.sin(half))

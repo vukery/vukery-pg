@@ -7,7 +7,9 @@ from PIL import Image
 from vukery.table.design import Disc, Polygon, read
 from vukery.testing import expect
 
+from vukery_pg.geometry import world
 from vukery_pg.session import KINDS, Session
+from vukery_pg.smoothing import sharp_corners
 
 COMETS = Path(__file__).parents[2] / "vukery" / "tests" / "table" / "comets_design.yaml"
 
@@ -124,6 +126,17 @@ def describe_adding_and_removing():
         expect(names[2]).to_equal("pops_1")
         expect(session.picked).to_equal("ramps_1")
         expect(len(session.design.parts)).to_equal(len(KINDS))
+
+    def it_adds_a_slingshot_rounded_round_its_posts_its_face_kept(tmp_path):
+        session = Session(tmp_path)
+        sling = session.part(session.add("slingshots", (0.5, 0.5))).shape
+        corners = ((0.46, 0.55), (0.46, 0.49), (0.54, 0.47))      # where its points would be
+        expect([sharp_corners(sling, corner) for corner in corners]).to_equal([[], [], []])
+        (x1, y1), (x2, y2) = world(sling.points[0]), world(sling.points[-1])
+        (fx1, fy1), (fx2, fy2) = world(corners[0]), world(corners[2])
+        across = (x1 - fx1) * (fy2 - fy1) - (y1 - fy1) * (fx2 - fx1)
+        along = (x2 - fx1) * (fy2 - fy1) - (y2 - fy1) * (fx2 - fx1)
+        expect((round(across, 9), round(along, 9))).to_equal((0.0, 0.0))       # on its face
 
     def it_names_a_second_part_of_a_kind_apart_from_the_first(tmp_path):
         session = Session(tmp_path)

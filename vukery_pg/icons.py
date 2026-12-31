@@ -66,6 +66,9 @@ WALLS = (
 SLINGSHOTS = (
     Mark("polygon", (0.25, 0.85, 0.25, 0.18, 0.8, 0.12), WALL),
     Mark("line", (0.25, 0.85, 0.8, 0.12), BLUE, 0.1),
+    Mark("circle", (0.25, 0.85, 0.09), WALL),               # its corners round its posts
+    Mark("circle", (0.25, 0.18, 0.09), WALL),
+    Mark("circle", (0.8, 0.12, 0.09), WALL),
 )
 POPS = (
     Mark("circle", (0.5, 0.5, 0.38), BLUE),
