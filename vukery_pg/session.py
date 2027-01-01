@@ -52,6 +52,7 @@ NEW: dict[str, Callable[[Point], Shape]] = {
     "spinners": lambda at: Box(at, 0.08, 0.012, 270.0),
     "gates": lambda at: Line(_ends(at, (0.05, 0.0)), 0.01, 90.0),
     "ramps": lambda at: Strip(_ends(at, (0.0, 0.15)), 0.11),
+    "posts": lambda at: Disc(at, POSTS),
 }
 KINDS = tuple(NEW)
 
@@ -142,10 +143,14 @@ class Session:
 
     def put(self, kind: str, shape: Shape, level: str = "playfield") -> str:
         """A new part of ``kind``, of ``shape``, named for its kind and picked."""
-        part = self.sketch(kind, shape, level)
-        self._edit(replace(self.design, parts=(*self.design.parts, part)))
-        self.picked = part.name
-        return part.name
+        return self.copy_of(self.sketch(kind, shape, level), shape)
+
+    def copy_of(self, part: Part, shape: Shape) -> str:
+        """A new part like ``part`` (its kind, level and rubber), of ``shape``: named for its
+        kind, and picked."""
+        new = replace(self.sketch(part.kind, shape, part.level), is_rubber=part.is_rubber)
+        self.change(replace(self.design, parts=(*self.design.parts, new)), new.name)
+        return new.name
 
     def sketch(self, kind: str, shape: Shape, level: str = "playfield") -> Part:
         """The part :meth:`put` would add, not added: to show where it would go. On the

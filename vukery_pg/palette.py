@@ -1,7 +1,8 @@
 """The palette: a strip of square buttons down the window's left side, each with its icon
 (:mod:`vukery_pg.icons`): the tools at the top, then the parts, then the info button. A tool
-(M, R, S, O or E) says what a click or a drag does: move a part, rotate it, scale it, smooth its
-corners, or erase the stretch of a wall clicked. A part (1 to 9) is added: a wall or a ramp is
+(M, R, S, O, E or U) says what a click or a drag does: move a part, rotate it, scale it, smooth
+its corners, erase the stretch of a wall clicked, or put a rubber on a wall or post (or take it
+off). A part (1 to 9, then 0) is added: a wall or a ramp is
 drawn, a point at a time, and the others follow the mouse until a click places them. Over a
 button, its name and key show beside it. Down the right side, the views to choose from
 (:data:`vukery_pg.camera.VIEWS`). Plain Python: where the buttons go, and which one a pixel is
@@ -20,6 +21,7 @@ NAMES = {
     "scale": "Scale",
     "smooth": "Smooth corners",
     "erase": "Erase a stretch of wall",
+    "rubber": "Rubber on a wall or post, or off",
     "walls": "Wall",
     "slingshots": "Slingshot",
     "pops": "Pop bumper",
@@ -29,14 +31,16 @@ NAMES = {
     "spinners": "Spinner",
     "gates": "Gate",
     "ramps": "Ramp",
+    "posts": "Post",
     "flippers": "Flipper",
     "ball_start": "Ball start (the shooter lane)",
     "drain": "Drain (the trough)",
     "info": "Keys, camera and saving",
 }
-KEYS = {"move": "M", "rotate": "R", "scale": "S", "smooth": "O", "erase": "E", "info": "I"} | {
-    kind: str(key) for key, kind in enumerate(KINDS, start=1)
-}
+KEYS = {
+    "move": "M", "rotate": "R", "scale": "S", "smooth": "O", "erase": "E", "rubber": "U",
+    "info": "I",
+} | {kind: str(key % 10) for key, kind in enumerate(KINDS, start=1)}
 LEFT_KINDS = (*MODES, *KINDS, *FIXTURES, "info")
 VIEW_NAMES = {
     "front": "Front", "player": "Player", "top": "Top", "left": "Left", "right": "Right",

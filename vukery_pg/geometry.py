@@ -17,15 +17,16 @@ from vukery.table.rubber import outline
 LEVEL = 0.12                  # widths between levels: about 2.7 inches
 HEIGHTS = {                   # widths: about 22.5 inches to a width
     "walls": 0.05, "slingshots": 0.05, "pops": 0.07, "targets": 0.045, "drop_targets": 0.045,
-    "rollovers": 0.003, "spinners": 0.04, "gates": 0.035, "ramps": 0.006,
+    "rollovers": 0.003, "spinners": 0.04, "gates": 0.035, "ramps": 0.006, "posts": 0.05,
 }
 COLOURS = {                   # each kind's colour, RGBA, 0 to 1
     "walls": (0.42, 0.45, 0.52, 1.0), "slingshots": (0.25, 0.45, 0.9, 1.0),
     "pops": (0.2, 0.35, 1.0, 1.0), "targets": (1.0, 0.85, 0.1, 1.0),
     "drop_targets": (0.95, 0.2, 0.85, 1.0), "rollovers": (0.1, 0.9, 0.9, 1.0),
     "spinners": (0.1, 0.85, 0.2, 1.0), "gates": (0.9, 0.15, 0.15, 1.0),
-    "ramps": (0.45, 0.7, 1.0, 0.75),
+    "ramps": (0.45, 0.7, 1.0, 0.75), "posts": (0.78, 0.8, 0.84, 1.0),
 }
+RUBBER = (0.1, 0.1, 0.12, 1.0)   # a wall's or a post's with a rubber on it
 PICKED = (1.0, 0.55, 0.1, 1.0)   # the part being edited
 SIDES = 24                    # a pop bumper's sides
 
@@ -73,9 +74,14 @@ def scene(design: Design, picked: str | None = None) -> Mesh:
     mesh = Mesh()
     heights = {level: index * LEVEL for index, level in enumerate(design.levels)}
     for part in design.parts:
-        colour = PICKED if part.name == picked else COLOURS[part.kind]
+        colour = PICKED if part.name == picked else _colour(part)
         add(mesh, part, heights[part.level], colour)
     return mesh
+
+
+def _colour(part: Part) -> Colour:
+    """A part's kind's colour: dark, a wall or a post with a rubber on it."""
+    return RUBBER if part.is_rubber else COLOURS[part.kind]
 
 
 def add(mesh: Mesh, part: Part, floor: float, colour: Colour) -> None:

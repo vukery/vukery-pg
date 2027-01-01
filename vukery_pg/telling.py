@@ -16,12 +16,15 @@ USAGE = {
     "solid wall's corners, a drawn wall's or a ramp's bends. Again to round it more.",
     "erase": "Erase: click a wall between two of its points to erase that stretch (lit "
     "under the mouse). A closed wall opens there.",
+    "rubber": "Rubber: click a wall or a post to put a rubber on it (dark, and a ball comes off "
+    "it livelier), or again to take it off.",
 }
 INFO = """vuk playground
 
 THE PALETTE, down the left: hover a button for its name and key
     Tools   M move   R rotate   S scale   O smooth corners   E erase a stretch of a wall
-    Parts   1 to 9: a wall or a ramp is drawn a click at a time, then Enter (click a wall's
+            U rubber on a wall or post, or off
+    Parts   1 to 9, 0: a wall or a ramp is drawn a click at a time, then Enter (click a wall's
               first point to close it, solid); the others go where you click.   Esc: stop
 
 EDITING

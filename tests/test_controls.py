@@ -247,11 +247,13 @@ def describe_the_palette():
     def it_stacks_its_tools_then_its_parts_down_the_left(tmp_path):
         laid = buttons(SIZE[1])
         kinds = [b.kind for b in laid]
-        expect(kinds[:6]).to_equal(["move", "rotate", "scale", "smooth", "erase", "walls"])
+        tools = ["move", "rotate", "scale", "smooth", "erase", "rubber", "walls"]
+        expect(kinds[:7]).to_equal(tools)
         expect(kinds[-1]).to_equal("info")
         expect(all(b.x < 60 for b in laid)).to_be(True)
         expect(laid[-1].y > 0).to_be(True)
-        expect(laid[5].tip).to_equal("Wall   1")
+        expect(laid[6].tip).to_equal("Wall   1")
+        expect(next(b.tip for b in laid if b.kind == "posts")).to_equal("Post   0")
 
     def it_moves_the_camera_to_the_view_clicked_down_the_right(tmp_path):
         controls = _controls(tmp_path)

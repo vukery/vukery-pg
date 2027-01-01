@@ -26,6 +26,7 @@ Run it from a game: `uv run vuk playground`.
 | Scale | S | Drag away from a part's middle to grow it, toward it to shrink it. |
 | Smooth corners | O | Click, or brush, over a sharp corner of a wall to round it, 0.03 widths round. Again to round it more. |
 | Erase | E | Click a wall between two of its points: that stretch goes, and only that. |
+| Rubber | U | Click a wall or a post to put a rubber on it, or again to take it off. |
 
 ### Smoothing
 
@@ -51,9 +52,18 @@ and it goes, and only it: one stretch a click. Undo puts it back.
   again, as thick as it was, and loses the stretch clicked.
 - A slingshot is never erased.
 
+### Rubbers
+
+A wall or a post with a rubber on it is drawn dark, and the map paints it navy (0, 0, 128). A
+ball comes off a rubber livelier: at 0.8 of the speed it hit with, to a bare wall's 0.45. A
+slingshot's or a pop bumper's kicking blue counts as rubber too. Choose **U**, then click a wall
+(any kind: drawn, solid, or a rail) or a post; click again to take the rubber off. The status
+line says which it is now, and the part's name says `rubber` while it's picked. A copy keeps
+its rubber. In `design.yaml` it's `rubber: true`.
+
 ## Parts
 
-Keys 1 to 9 (the game's Flipper, Ball start and Drain are below them, mouse only): Wall, Slingshot, Pop bumper, Target, Drop target, Rollover, Spinner, Gate, Ramp.
+Keys 1 to 9, then 0 (the game's Flipper, Ball start and Drain are below them, mouse only): Wall, Slingshot, Pop bumper, Target, Drop target, Rollover, Spinner, Gate, Ramp, Post.
 
 - **Walls and ramps are drawn.** Click to put down each point, then **Enter** to finish. Delete
   takes back the last point; Esc throws the drawing away. A point lands on a nearby corner of
@@ -62,6 +72,8 @@ Keys 1 to 9 (the game's Flipper, Ball start and Drain are below them, mouse only
   - Clicking a wall's first point again closes it into a **solid wall**: the points are its
     outline, filled.
 - **The others are placed.** They follow the mouse; a click puts them down.
+- **A post** is bare metal, ¾" across (0.0185 widths' radius): scale it for a bigger one, and
+  put a rubber on it with the Rubber tool.
 - **A slingshot** stands on three posts, ¾" across (0.0185 widths' radius), its rubber wrapped
   round them. Its points are the posts' middles: drag one to move that post, and the rubber
   follows. Scaling moves the posts apart and keeps them their size. Its kicking face runs from

@@ -221,7 +221,8 @@ def status(controls: Any) -> str:
 
 def described(part: Part) -> str:
     """A part: its name, kind and level, where it is, and how it's turned and how big."""
-    named = f"{part.name} ({part.kind.replace('_', ' ')}, {part.level})"
+    rubber = ", rubber" if part.is_rubber else ""
+    named = f"{part.name} ({part.kind.replace('_', ' ')}{rubber}, {part.level})"
     match part.shape:
         case Box((x, y), width, depth, angle):
             return f"{named}  at {x:.3f}, {y:.3f}  {angle:.0f}°  {width:.3f} × {depth:.3f}"

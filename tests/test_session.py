@@ -123,7 +123,7 @@ def describe_adding_and_removing():
         session = Session(tmp_path)
         names = [session.add(kind, (0.5, 0.5)) for kind in KINDS]
         expect(names[2]).to_equal("pops_1")
-        expect(session.picked).to_equal("ramps_1")
+        expect(session.picked).to_equal("posts_1")
         expect(len(session.design.parts)).to_equal(len(KINDS))
 
     def it_adds_a_slingshot_on_three_posts_that_keep_their_size_as_it_scales(tmp_path):

@@ -32,7 +32,7 @@ class Clipboard:
         original: picked, and its name."""
         if self.copied is None:
             return None
-        kind, shape, level = self.copied.kind, self.copied.shape, self.copied.level
+        shape = self.copied.shape
         was = middle(shape)
         to = snapped(at, self.session.grid) if at else (was[0] + BESIDE[0], was[1] + BESIDE[1])
-        return self.session.put(kind, moved(shape, to[0] - was[0], to[1] - was[1], None), level)
+        return self.session.copy_of(self.copied, moved(shape, to[0] - was[0], to[1] - was[1], None))

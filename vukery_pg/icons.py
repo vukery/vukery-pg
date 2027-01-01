@@ -14,6 +14,7 @@ MAGENTA: Colour = (226, 70, 200)
 CYAN: Colour = (60, 215, 230)
 GREEN: Colour = (70, 200, 95)
 RED: Colour = (230, 70, 70)
+RUBBER: Colour = (40, 40, 48)
 
 
 @dataclass(frozen=True)
@@ -131,12 +132,22 @@ RAMPS = (
     Mark("arc", (0.5, 0.05, 0.47, 35.0, 110.0), LIGHT, 0.24),
     Mark("arc", (0.5, 0.05, 0.32, 35.0, 110.0), WALL, 0.05),
 )
+RUBBER_TOOL = (
+    Mark("arc", (0.5, 0.5, 0.3, 0.0, 360.0), RUBBER, 0.16),   # a rubber ring, round a post
+    Mark("circle", (0.5, 0.5, 0.12), LIGHT),
+)
+POSTS = (
+    Mark("circle", (0.3, 0.5, 0.16), LIGHT),                    # bare
+    Mark("circle", (0.72, 0.5, 0.2), RUBBER),                   # and with a rubber
+    Mark("circle", (0.72, 0.5, 0.11), LIGHT),
+)
 ICONS: dict[str, tuple[Mark, ...]] = {
     "move": MOVE,
     "rotate": ROTATE,
     "scale": SCALE,
     "smooth": SMOOTH,
     "erase": ERASE,
+    "rubber": RUBBER_TOOL,
     "info": INFO,
     "flippers": FLIPPERS,
     "ball_start": BALL_START,
@@ -150,4 +161,5 @@ ICONS: dict[str, tuple[Mark, ...]] = {
     "spinners": SPINNERS,
     "gates": GATES,
     "ramps": RAMPS,
+    "posts": POSTS,
 }

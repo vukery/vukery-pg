@@ -36,6 +36,7 @@ from vukery_pg.geometry import LEVEL
 from vukery_pg.handling import MODES
 from vukery_pg.keys import pressed
 from vukery_pg.overlay import pressed_over
+from vukery_pg.rubbering import rubbered
 from vukery_pg.session import Session
 
 TITLE = "vuk playground"
@@ -96,7 +97,7 @@ class Controls:
             return
         if self.game.fixturing.placing or self.adding.kind:
             self._put(self.camera.on(x, y, self.size()))
-        elif self.session.mode in ("smooth", "erase"):
+        elif self.session.mode in ("smooth", "erase", "rubber"):
             self._on_walls(x, y)
         else:
             self._take(x, y)
@@ -133,10 +134,13 @@ class Controls:
 
     def _on_walls(self, x: float, y: float) -> None:
         """The sharp corners under the mouse rounded, smoothing: on the highest level with
-        any. Erasing, the stretch of a drawn wall started there, or erased."""
-        if self.session.mode == "erase":
+        any. Erasing, the stretch of a wall there erased; rubbering, a rubber put on the wall or
+        post there, or taken off."""
+        if self.session.mode in ("erase", "rubber"):
             at = self.camera.on(x, y, self.size())
-            self.say(self.eraser.click(at) if at else "")
+            if at is not None:
+                erasing = self.session.mode == "erase"
+                self.say(self.eraser.click(at) if erasing else rubbered(self.session, at))
             return
         for level, height in reversed(self._heights()):
             at = self.camera.on(x, y, self.size(), height)

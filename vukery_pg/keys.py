@@ -1,9 +1,10 @@
 """The keys, by name, as the controls' edits and the camera's moves. Plain Python.
 
-- **M**, **R**, **S**, **O** and **E** choose the tool: dragging a part moves it, rotates it
-  or scales it; brushing over a wall's corners rounds them; a click on a wall erases the
-  stretch between its two points either side.
-- **1 to 9** choose a part to add; **Enter** finishes a wall or a ramp being drawn; **Esc**
+- **M**, **R**, **S**, **O**, **E** and **U** choose the tool: dragging a part moves it,
+  rotates it or scales it; brushing over a wall's corners rounds them; a click on a wall erases
+  the stretch between its two points either side; a click on a wall or a post puts a rubber on
+  it, or takes it off.
+- **1 to 9, then 0** choose a part to add; **Enter** finishes a wall or a ramp being drawn; **Esc**
   stops adding, and lets go of the picked part. **Delete** removes the picked part, or takes
   back the pen's last point.
 - **G** snaps to the grid, or stops. **The arrows** orbit the table; **F** looks from the
@@ -46,6 +47,7 @@ PLAIN: dict[str, Action] = {
     "s": lambda c: c.choose("scale"),
     "o": lambda c: c.choose("smooth"),
     "e": lambda c: c.choose("erase"),
+    "u": lambda c: c.choose("rubber"),
     "enter": lambda c: _finish(c),
     "delete": lambda c: _delete(c),
     "g": lambda c: _snap(c),
@@ -66,8 +68,8 @@ def pressed(controls: Controls, name: str, is_accel: bool, is_shift: bool) -> No
     held, or not."""
     if not is_accel and _played(controls, name):
         return
-    if name.isdigit() and name != "0" and not is_accel:
-        controls.choose(KINDS[int(name) - 1])
+    if name.isdigit() and not is_accel:
+        controls.choose(KINDS[(int(name) - 1) % 10])       # 0 is the tenth
         return
     if is_accel:
         action = ACCEL.get((name, is_shift))
