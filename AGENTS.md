@@ -19,5 +19,6 @@ Follow vukery's `AGENTS.md` (`../vukery/AGENTS.md`): its readable layout, Sandi 
 - Run `uv run ruff check vukery_pg tests`, `uv run pyright` and `uv run pytest` before
   committing.
 - The build notes are in `notes/`: `notes/PLAN.md`.
-- `docs/GUIDE.md` is the running guide to the editor: update it with each change to the
-  controls. vukery's docs cover only the design format, until the editor settles.
+- The guide to the editor is vukery's `docs/tools/playground.md`: update it with each change
+  to the controls, in a vukery release (a worktree off vukery's `main`, never the checkout
+  beside this one). `docs/GUIDE.md` here only points to it.
