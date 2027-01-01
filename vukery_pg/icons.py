@@ -14,7 +14,7 @@ MAGENTA: Colour = (226, 70, 200)
 CYAN: Colour = (60, 215, 230)
 GREEN: Colour = (70, 200, 95)
 RED: Colour = (230, 70, 70)
-RUBBER: Colour = (40, 40, 48)
+RUBBER: Colour = (110, 110, 126)
 
 
 @dataclass(frozen=True)

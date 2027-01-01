@@ -3,7 +3,7 @@
 from vukery.table.design import checked
 from vukery.testing import expect
 
-from vukery_pg.geometry import HEIGHTS, LEVEL, PICKED, ears, scene
+from vukery_pg.geometry import BACK, COLOURS, HEIGHTS, LEVEL, PICKED, THROUGH, ears, scene
 
 SQUARE = [[0.4, 0.4], [0.6, 0.4], [0.6, 0.6], [0.4, 0.6]]
 
@@ -43,6 +43,27 @@ def describe_a_part_in_3d():
             gates={"g": {"ends": [[0.4, 0.5], [0.5, 0.5]], "way": 90}},
         )
         expect(mesh.count > 0).to_be(True)
+
+
+def describe_a_gate():
+    def _sides(mesh):
+        """Each colour's points' heights up the table (world y)."""
+        ys: dict[tuple[float, ...], list[float]] = {}
+        for index in range(mesh.count):
+            colour = tuple(mesh.colours[index * 4:index * 4 + 4])
+            ys.setdefault(colour, []).append(mesh.positions[index * 3 + 1])
+        return ys
+
+    def it_is_green_on_the_side_a_ball_comes_from_and_red_on_the_side_it_goes_to():
+        for way, is_up in ((90, True), (270, False)):
+            gate = {"g": {"ends": [[0.4, 0.5], [0.5, 0.5]], "way": way}}
+            ys = _sides(_scene(None, gates=gate))
+            below, above = (ys[THROUGH], ys[BACK]) if is_up else (ys[BACK], ys[THROUGH])
+            expect(max(below) <= 1.0 <= min(above)).to_be(True)
+
+    def it_is_red_alone_shut_both_ways():
+        ys = _sides(_scene(None, gates={"g": {"ends": [[0.4, 0.5], [0.5, 0.5]]}}))
+        expect(list(ys)).to_equal([COLOURS["gates"]])
 
 
 def describe_cutting_an_outline_into_triangles():

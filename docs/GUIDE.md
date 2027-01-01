@@ -72,6 +72,9 @@ Keys 1 to 9, then 0 (the game's Flipper, Ball start and Drain are below them, mo
   - Clicking a wall's first point again closes it into a **solid wall**: the points are its
     outline, filled.
 - **The others are placed.** They follow the mouse; a click puts them down.
+- **A gate** is drawn as its map paints it. A one-way gate is green on the side a ball comes
+  through from and red on the side it can't come back through; rotate it to turn which way it
+  lets a ball through. A gate shut both ways is red alone.
 - **A post** is bare metal, ¾" across (0.0185 widths' radius): scale it for a bigger one, and
   put a rubber on it with the Rubber tool.
 - **A slingshot** stands on three posts, ¾" across (0.0185 widths' radius), its rubber wrapped

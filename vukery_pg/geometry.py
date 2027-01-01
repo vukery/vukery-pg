@@ -27,6 +27,7 @@ COLOURS = {                   # each kind's colour, RGBA, 0 to 1
     "ramps": (0.45, 0.7, 1.0, 0.75), "posts": (0.78, 0.8, 0.84, 1.0),
 }
 RUBBER = (0.1, 0.1, 0.12, 1.0)   # a wall's or a post's with a rubber on it
+THROUGH, BACK = (0.1, 0.85, 0.3, 1.0), (0.9, 0.15, 0.15, 1.0)   # a one-way gate's two sides
 PICKED = (1.0, 0.55, 0.1, 1.0)   # the part being edited
 SIDES = 24                    # a pop bumper's sides
 
@@ -91,12 +92,41 @@ def add(mesh: Mesh, part: Part, floor: float, colour: Colour) -> None:
     match part.shape:
         case Strip() as ramp if part.kind == "ramps":
             _rail(mesh, ramp, (floor - HEIGHTS["ramps"], floor), colour)
+        case Line(way=float()) as gate:
+            _gate(mesh, gate, (floor, top), colour == PICKED)
         case Strip() as rail:
-            _rail(mesh, rail, (floor, top), colour)
-            for bend in rail.points[1:-1]:
-                mesh.prism(_circle(bend, rail.width / 2), floor, top, colour)
+            _drawn(mesh, rail, (floor, top), colour)
         case shape:
             mesh.prism(_outline(shape), floor, top, colour)
+
+
+def _drawn(mesh: Mesh, rail: Strip, span: tuple[float, float], colour: Colour) -> None:
+    """A drawn wall, along its line, each bend rounded with a post."""
+    _rail(mesh, rail, span, colour)
+    for bend in rail.points[1:-1]:
+        mesh.prism(_circle(bend, rail.width / 2), *span, colour)
+
+
+def _gate(mesh: Mesh, gate: Line, span: tuple[float, float], is_picked: bool) -> None:
+    """A one-way gate, as its map paints it: green on the side a ball comes through from, red
+    on the side it goes to (tinted, picked)."""
+    (x1, y1), (x2, y2) = world(gate.ends[0]), world(gate.ends[1])
+    length = math.hypot(x2 - x1, y2 - y1) or 1.0
+    nx, ny = -(y2 - y1) / length, (x2 - x1) / length     # its left
+    turned = math.radians(gate.way or 0.0)
+    goes = 1 if math.cos(turned) * nx + math.sin(turned) * ny > 0 else -1
+    for side, colour in ((-goes, THROUGH), (goes, BACK)):
+        ox, oy = nx * side * gate.thickness, ny * side * gate.thickness
+        half = [(x1, y1), (x2, y2), (x2 + ox, y2 + oy), (x1 + ox, y1 + oy)]
+        mesh.prism([place(x, y) for x, y in half], *span, _tinted(colour, is_picked))
+
+
+def _tinted(colour: Colour, is_picked: bool) -> Colour:
+    """A colour, halfway to the picked part's, if it's picked."""
+    if not is_picked:
+        return colour
+    r, g, b, a = (c / 2 + p / 2 for c, p in zip(colour, PICKED, strict=True))
+    return r, g, b, a
 
 
 def _rail(mesh: Mesh, rail: Strip, span: tuple[float, float], colour: Colour) -> None:
